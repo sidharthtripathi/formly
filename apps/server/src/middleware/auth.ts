@@ -82,25 +82,9 @@ export async function authMiddleware(
     return;
   }
 
-  // Check for X-User-Id header (set by frontend authedFetch)
-  const userId = req.headers["x-user-id"] as string | undefined;
-  console.log("[Auth] Checking X-User-Id:", userId);
-  if (userId && await validateUser(userId, req)) {
-    console.log("[Auth] Validated via X-User-Id, user:", req.user?.id);
-    next();
-    return;
-  }
+  // A user id header or query param is not a credential. Only a signed token is.
 
-  // For AI endpoints, also check query param userId (used by SSE EventSource)
-  const queryUserId = req.query.userId as string | undefined;
-  console.log("[Auth] queryUserId:", queryUserId);
-  if (pathname.startsWith("/api/ai/") && queryUserId && await validateUser(queryUserId, req)) {
-    console.log("[Auth] Validated via query userId, user:", req.user?.id);
-    next();
-    return;
-  }
-
-  // Fallback to Bearer token validation
+  // Bearer token validation
   const authHeader = req.headers.authorization;
   if (!authHeader?.startsWith("Bearer ")) {
     res.status(401).json({ error: "Unauthorized: No token provided" });

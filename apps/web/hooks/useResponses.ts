@@ -1,5 +1,5 @@
 import { useQuery, useMutation, useQueryClient, useInfiniteQuery } from "@tanstack/react-query";
-import { authedFetch, API_URL } from "@/lib/api-helpers";
+import { authedFetch } from "@/lib/api-helpers";
 
 export function useResponses(formId: string, page = 1) {
   return useQuery({
@@ -33,12 +33,13 @@ export function useInfiniteResponses(formId: string) {
 export function useSubmitResponse() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async ({ formId, answers, metadata, respondentId }: { formId: string; answers: Record<string, unknown>; metadata?: Record<string, unknown>; respondentId?: string }) => {
+    mutationFn: async ({ formId, answers, metadata }: { formId: string; answers: Record<string, unknown>; metadata?: Record<string, unknown> }) => {
       // Submit response is public - no auth needed
-      const res = await fetch(`${API_URL}/api/forms/${formId}/responses`, {
+      const res = await fetch(`/api/forms/${formId}/responses`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ answers, metadata, respondentId }),
+        credentials: "include",
+        body: JSON.stringify({ answers, metadata }),
       });
       if (!res.ok) {
         const error = await res.json().catch(() => ({ error: "Failed to submit response" }));
@@ -58,7 +59,7 @@ export function useExportResponses() {
     mutationFn: async (formId: string) => {
       // Call proxy route directly - browser sends NextAuth cookie to Next.js same-origin
       // Proxy extracts user ID and forwards to Express
-      const response = await fetch(`/api/proxy/forms/${formId}/responses/export`, {
+      const response = await fetch(`/api/forms/${formId}/responses/export`, {
         credentials: "include",
       });
 

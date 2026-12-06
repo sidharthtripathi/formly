@@ -9,7 +9,7 @@ An AI-powered form builder platform built with Next.js frontend, Express/Node.js
 | Frontend | Next.js 15 (App Router), shadcn/ui (pure defaults), TanStack Query, Zustand, Framer Motion |
 | Backend | Express (Node.js), Drizzle ORM, PostgreSQL |
 | Auth | NextAuth.js v5 with Google OAuth + Credentials |
-| AI | MiniMax M2.7 via Anthropic SDK |
+| AI | Grok, DeepSeek, OpenAI, Anthropic, Gemini, or OpenRouter (server key or your own key) |
 | Payments | Stripe |
 | Storage | Local filesystem or AWS S3 (toggle via env) |
 
@@ -68,9 +68,13 @@ GOOGLE_CLIENT_SECRET=your-google-client-secret
 # Database (PostgreSQL)
 DATABASE_URL=postgres://postgres:postgres@localhost:5432/formly
 
-# MiniMax AI (required for form generation)
-ANTHROPIC_API_KEY=your-anthropic-api-key
-ANTHROPIC_BASE_URL=https://api.minimax.io/anthropic
+# AI: set any one of these, or paste a key later in Settings → AI
+XAI_API_KEY=your-xai-key
+# DEEPSEEK_API_KEY=
+# OPENAI_API_KEY=
+# ANTHROPIC_API_KEY=
+# GEMINI_API_KEY=
+# OPENROUTER_API_KEY=
 
 # Stripe (optional — for payments)
 STRIPE_SECRET_KEY=sk_test_...
@@ -86,11 +90,13 @@ STORAGE_MODE=local
 # S3_BUCKET_NAME=your-bucket
 ```
 
-### 3. Start PostgreSQL
+### 3. Start the app
 
 ```bash
-docker compose up -d
+docker compose up
 ```
+
+Open http://localhost:3000. Postgres is included. The app URL and the API URL are both that address.
 
 ### 4. Push database schema
 
@@ -104,11 +110,7 @@ npm run db:push
 npm run dev
 ```
 
-This starts the Next.js frontend (`http://localhost:3000`). The Express API server runs separately:
-
-```bash
-cd apps/server && npm run dev
-```
+This starts the Next.js app (`http://localhost:3000`). Forms, auth, and AI all live in that app. The old Express server is not required.
 
 ## Development
 

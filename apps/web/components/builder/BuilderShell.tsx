@@ -19,9 +19,11 @@ interface BuilderShellProps {
   initialSchema?: import("@formly/shared/types/form-schema").FormSchema;
   initialMessage?: string | null;
   isLocked?: boolean;
+  onFirstPrompt?: (prompt: string) => void;
+  generationError?: string | null;
 }
 
-export function BuilderShell({ formId, initialSchema, initialMessage, isLocked = false }: BuilderShellProps) {
+export function BuilderShell({ formId, initialSchema, initialMessage, isLocked = false, onFirstPrompt, generationError }: BuilderShellProps) {
   const { schema, builderMode } = useFormStore();
   const [saveStatus, setSaveStatus] = useState<"idle" | "saving" | "saved">("idle");
   const [showPublishModal, setShowPublishModal] = useState(false);
@@ -99,7 +101,7 @@ export function BuilderShell({ formId, initialSchema, initialMessage, isLocked =
         className="flex-1"
       >
         {builderMode === "ai" ? (
-          <SplitEditor formId={formId} initialMessage={initialMessage} isLocked={isLocked} />
+          <SplitEditor formId={formId} initialMessage={initialMessage} isLocked={isLocked} onFirstPrompt={onFirstPrompt} generationError={generationError} />
         ) : (
           <ManualEditor formId={formId} />
         )}

@@ -1,7 +1,7 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import type { FormSchema } from "@formly/shared/types/form-schema";
 import type { Form } from "@formly/shared/types/api";
-import { authedFetch, API_URL } from "@/lib/api-helpers";
+import { authedFetch } from "@/lib/api-helpers";
 
 export function useForms() {
   return useQuery({
@@ -28,7 +28,7 @@ export function usePublicForm(slug: string) {
   return useQuery({
     queryKey: ["forms", "public", slug],
     queryFn: async () => {
-      const res = await fetch(`${API_URL}/api/forms/public/${slug}`);
+      const res = await fetch(`/api/forms/public/${slug}`);
       if (!res.ok) {
         throw new Error("Form not found");
       }

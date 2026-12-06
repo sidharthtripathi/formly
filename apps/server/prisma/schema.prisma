@@ -72,10 +72,12 @@ model User {
   plan             Plan     @default(free)
   aiCreditsUsed    Int      @default(0)
   aiCreditsResetAt DateTime @default(now())
-  passwordHash     String?
+  passwordHash         String?
+  preferredAiProvider  String?
   createdAt        DateTime @default(now())
   updatedAt        DateTime @updatedAt
 
+  aiConnections        AiConnection[]
   accounts             Account[]
   sessions             Session[]
   forms                Form[]
@@ -217,6 +219,20 @@ model Collaborator {
   user User @relation("UserCollaborators", fields: [userId], references: [id], onDelete: Cascade)
 
   @@unique([formId, userId])
+}
+
+model AiConnection {
+  id        String   @id @default(cuid())
+  userId    String
+  provider  String
+  apiKeyEnc String
+  model     String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, provider])
 }
 
 model EmailNotification {

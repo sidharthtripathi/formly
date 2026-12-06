@@ -1,5 +1,5 @@
 import { useQuery, useMutation } from "@tanstack/react-query";
-import { authedFetch, API_URL } from "@/lib/api-helpers";
+import { authedFetch } from "@/lib/api-helpers";
 import type { User } from "@formly/shared/types/api";
 
 export function useUser() {

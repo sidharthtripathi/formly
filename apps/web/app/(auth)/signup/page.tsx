@@ -26,6 +26,7 @@ export default function SignupPage() {
   const [confirmPassword, setConfirmPassword] = useState("");
   const [error, setError] = useState("");
   const [isLoading, setIsLoading] = useState(false);
+  const [oauth, setOauth] = useState<string[]>([]);
 
   useEffect(() => {
     // Check if already logged in
@@ -39,6 +40,10 @@ export default function SignupPage() {
       .catch(() => {
         // Not logged in, stay on signup
       });
+    fetch("/api/auth/providers")
+      .then((res) => res.json())
+      .then((data) => setOauth(Object.keys(data)))
+      .catch(() => {});
   }, [router]);
 
   const handleSignup = async (e: React.FormEvent) => {
@@ -175,6 +180,7 @@ export default function SignupPage() {
             </div>
 
             {/* Google OAuth */}
+            {oauth.includes("google") && (
             <Button
               onClick={() => signIn("google", { callbackUrl: "/" })}
               className="w-full"
@@ -200,6 +206,16 @@ export default function SignupPage() {
               </svg>
               Continue with Google
             </Button>
+            )}
+            {oauth.includes("github") && (
+            <Button
+              onClick={() => signIn("github", { callbackUrl: "/" })}
+              className="w-full mt-3"
+              variant="outline"
+            >
+              Continue with GitHub
+            </Button>
+            )}
 
             <p className="text-sm text-muted-foreground text-center mt-6">
               Already have an account?{" "}

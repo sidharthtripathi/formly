@@ -1,20 +1,17 @@
-// Use the Next.js proxy API route for authenticated requests
-const PROXY_URL = "/api/proxy";
-
 export interface ApiError {
   error: string;
   details?: unknown;
 }
 
-export async function authedFetch<T = unknown>(
-  endpoint: string,
-  options: RequestInit = {}
-): Promise<T> {
-  // Strip /api prefix if present, as proxy uses the path directly
-  const path = endpoint.startsWith("/api/") ? endpoint.slice(4) : endpoint;
+export async function authedFetch<T = unknown>(endpoint: string, options: RequestInit = {}): Promise<T> {
+  const headers = new Headers(options.headers);
+  if (options.body && !headers.has("Content-Type")) {
+    headers.set("Content-Type", "application/json");
+  }
 
-  const res = await fetch(`${PROXY_URL}/${path}`, {
+  const res = await fetch(endpoint, {
     ...options,
+    headers,
     credentials: "include",
   });
 
@@ -25,5 +22,3 @@ export async function authedFetch<T = unknown>(
 
   return res.json();
 }
-
-export const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:3001";

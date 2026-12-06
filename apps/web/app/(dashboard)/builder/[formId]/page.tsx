@@ -43,7 +43,7 @@ function BuilderContent() {
   const { data: form, isLoading } = useForm(formId);
   const { setSchema, schema, clearStreamedFields, setGenerating } = useFormStore();
   const createForm = useCreateForm();
-  const { generate, stop, isGenerating, hasStartedStreaming } = useFormGeneration(formId);
+  const { generate, stop, isGenerating, hasStartedStreaming, error: generationError } = useFormGeneration(formId);
 
   const hasStartedGeneration = useRef(false);
   const currentPrompt = useRef<string | null>(null);
@@ -58,12 +58,16 @@ function BuilderContent() {
 
   // Track when generation is complete
   useEffect(() => {
+    if (generationError && (phase === "creating" || phase === "generating")) {
+      setPhase("done");
+      setGenerating(false);
+      return;
+    }
     if (!isGenerating && phase === "generating" && hasStartedStreaming) {
-      // Generation finished (either completed or stopped)
       setPhase("done");
       setGenerating(false);
     }
-  }, [isGenerating, hasStartedStreaming, phase, setGenerating]);
+  }, [isGenerating, hasStartedStreaming, phase, setGenerating, generationError]);
 
   // Initialize: create form and start generation for new forms with prompt
   useEffect(() => {
@@ -100,6 +104,7 @@ function BuilderContent() {
         window.history.replaceState(null, "", `/builder/${newFormId}`);
 
         setInitializedFormId(newFormId);
+        setSchema(createEmptySchema());
 
         // Start generation after form is created
         // The useEffect watching hasStartedStreaming will transition to "generating"
@@ -120,7 +125,7 @@ function BuilderContent() {
       hasStartedGeneration.current = true;
       clearStreamedFields();
       setGenerating(true);
-      generate(currentPrompt.current);
+      generate(currentPrompt.current, initializedFormId);
     }
   }, [phase, initializedFormId, generate, clearStreamedFields, setGenerating]);
 
@@ -179,8 +184,28 @@ function BuilderContent() {
 
   // Default empty form (no prompt or template)
   const isDefaultNew = formId === "new" && !prompt && !template && !initializedFormId;
+
+  const startFromPrompt = async (text: string) => {
+    setInitError(null);
+    setPhase("creating");
+    currentPrompt.current = text;
+    try {
+      const newForm = await createForm.mutateAsync({
+        title: "Untitled Form",
+        description: "",
+        schema: createEmptySchema(),
+      });
+      window.history.replaceState(null, "", `/builder/${newForm.id}`);
+      setSchema(createEmptySchema());
+      setInitializedFormId(newForm.id);
+    } catch (err) {
+      setPhase("idle");
+      setInitError(err instanceof Error ? err.message : "Failed to create form");
+    }
+  };
+
   if (isDefaultNew) {
-    return <BuilderShell formId="new" initialSchema={createEmptySchema()} />;
+    return <BuilderShell formId="new" initialSchema={createEmptySchema()} onFirstPrompt={startFromPrompt} />;
   }
 
   // Render the builder wrapper, ensuring we don't unmount between phases
@@ -195,6 +220,7 @@ function BuilderContent() {
         initialSchema={currentSchema}
         initialMessage={currentPrompt.current}
         isLocked={isLocked}
+        generationError={generationError}
       />
     );
   }

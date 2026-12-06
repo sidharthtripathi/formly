@@ -5,8 +5,6 @@ import { useFormStore } from "@/stores/formStore";
 import type { FormSchema, FormField } from "@formly/shared/types/form-schema";
 import { useSession } from "next-auth/react";
 
-const AI_API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:3001";
-
 function getSessionUserId(session: ReturnType<typeof useSession>["data"]) {
   return (session?.user as { id?: string })?.id;
 }
@@ -22,8 +20,11 @@ export function useFormGeneration(formId: string) {
   const { data: session } = useSession();
   const updateForm = useUpdateForm();
 
+  const formIdRef = useRef(formId);
+  formIdRef.current = formId;
+
   const generate = useCallback(
-    async (prompt: string) => {
+    async (prompt: string, saveAsId?: string) => {
       console.log("[useFormGeneration] generate() called, prompt:", prompt);
       console.log("[useFormGeneration] session:", session);
       console.log("[useFormGeneration] userId from session:", getSessionUserId(session));
@@ -40,22 +41,9 @@ export function useFormGeneration(formId: string) {
       setStreamedContent("");
       setHasStartedStreaming(false);
 
-      // Get current user session for SSE auth
-      const userId = getSessionUserId(session);
-      console.log("[useFormGeneration] Connecting to SSE with userId:", userId);
-
-      if (!userId) {
-        setError("You must be signed in to generate forms.");
-        setIsGenerating(false);
-        return;
-      }
-
       const params = new URLSearchParams({ prompt });
-      if (userId) {
-        params.set("userId", userId);
-      }
-      const es = new EventSource(`${AI_API_URL}/api/ai/generate?${params}`);
-      console.log("[useFormGeneration] EventSource created, URL:", `${AI_API_URL}/api/ai/generate?${params}`);
+      const es = new EventSource(`/api/ai/generate?${params}`);
+      let finished = false;
       eventSourceRef.current = es;
 
       let content = "";
@@ -95,7 +83,20 @@ export function useFormGeneration(formId: string) {
         } catch {}
       });
 
+      es.addEventListener("ai_error", (e) => {
+        try {
+          const data = JSON.parse((e as MessageEvent).data) as { error?: string };
+          setError(data.error || "AI request failed");
+        } catch {
+          setError("AI request failed");
+        }
+        finished = true;
+        es.close();
+        setIsGenerating(false);
+      });
+
       es.addEventListener("done", async () => {
+        finished = true;
         es.close();
         setIsGenerating(false);
 
@@ -112,9 +113,10 @@ export function useFormGeneration(formId: string) {
             }
 
             setSchema(schema);
-            if (formId) {
+            const saveId = saveAsId || formIdRef.current;
+            if (saveId && saveId !== "new") {
               try {
-                await updateForm.mutateAsync({ formId, schema });
+                await updateForm.mutateAsync({ formId: saveId, schema, title: schema.title });
               } catch {
                 setError("Failed to save form. Your generated form is still visible above.");
               }
@@ -127,11 +129,11 @@ export function useFormGeneration(formId: string) {
         }
       });
 
-      es.onerror = (e) => {
-        console.error("[useFormGeneration] SSE error:", e);
+      es.onerror = () => {
+        if (finished) return;
         es.close();
         setIsGenerating(false);
-        setError("Connection error. Please try again.");
+        setError((prev) => prev ?? "Connection error. Please try again.");
       };
 
       es.onopen = () => {
@@ -155,7 +157,6 @@ export function useFormModification(formId: string) {
   const [error, setError] = useState<string | null>(null);
   const eventSourceRef = useRef<EventSource | null>(null);
   const { setSchema } = useFormStore();
-  const { data: session } = useSession();
   const updateForm = useUpdateForm();
 
   const modify = useCallback(
@@ -164,16 +165,10 @@ export function useFormModification(formId: string) {
       setError(null);
 
       // Get current user session for auth
-      const userId = getSessionUserId(session);
-      const url = new URL(`${AI_API_URL}/api/ai/modify`);
-      if (userId) {
-        url.searchParams.set("userId", userId);
-      }
-
-      // Use fetch with POST for SSE
-      const response = await fetch(url.toString(), {
+      const response = await fetch("/api/ai/modify", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
+        credentials: "include",
         body: JSON.stringify({ prompt, currentSchema, selectedFieldId }),
       });
 
@@ -192,18 +187,21 @@ export function useFormModification(formId: string) {
 
       const decoder = new TextDecoder();
       let content = "";
+      let streamError = "";
+      let eventName = "";
 
       const processStream = async () => {
         try {
           let result = await reader.read();
           while (!result.done) {
             const chunk = decoder.decode(result.value, { stream: true });
-            // SSE events look like: event: schema_delta\ndata: {...}\n\n
             const lines = chunk.split("\n");
             for (const line of lines) {
+              if (line.startsWith("event: ")) eventName = line.slice(7).trim();
               if (line.startsWith("data: ")) {
                 try {
                   const data = JSON.parse(line.slice(6));
+                  if (eventName === "ai_error" && data.error) streamError = data.error;
                   content += data.text || "";
                 } catch {}
               }
@@ -217,6 +215,10 @@ export function useFormModification(formId: string) {
 
       processStream().then(() => {
         setIsGenerating(false);
+        if (streamError) {
+          setError(streamError);
+          return;
+        }
 
         try {
           const jsonMatch = content.match(/\{[\s\S]*\}/);

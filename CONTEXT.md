@@ -8,7 +8,7 @@ Formly is an AI-first form builder platform where users create forms using natur
 - **Backend**: Express.js API at `apps/server`
 - **Shared**: Types and DB schema at `packages/shared`
 - **Database**: PostgreSQL (Docker)
-- **AI**: MiniMax M2.7 via Anthropic SDK
+- **AI**: Grok, DeepSeek, OpenAI, Anthropic, Gemini, or OpenRouter
 - **Payments**: Stripe
 
 ## Directory Structure
@@ -67,9 +67,9 @@ ai-form/
 - Users table has `passwordHash` for credentials auth
 
 ### API Communication
-- Frontend proxies API calls through `apps/web/app/api/proxy/[...path]/route.ts`
-- Express API at port 3001 uses `X-User-Id` header for auth
-- JWT validated at Next.js edge middleware, user ID passed to Express
+- The Next.js app serves the API under `/api`. The session cookie is the credential.
+- A user id header is not accepted.
+- AI providers are chosen in Settings → AI. A server env key or a key saved for the user both work. Grok, DeepSeek, OpenAI, Anthropic, Gemini, and OpenRouter are supported.
 
 ### Form Builder
 Two editing modes (toggle in header):

@@ -1,6 +1,6 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import type { FormSchema } from "@formly/shared/types/form-schema";
-import { authedFetch, API_URL } from "@/lib/api-helpers";
+import { authedFetch } from "@/lib/api-helpers";
 
 export function useMarketplace(params?: { category?: string; sort?: string; q?: string }) {
   return useQuery({
@@ -8,7 +8,7 @@ export function useMarketplace(params?: { category?: string; sort?: string; q?: 
     queryFn: async () => {
       // Marketplace list is public
       const queryString = new URLSearchParams(params as Record<string, string>).toString();
-      const res = await fetch(`${API_URL}/api/marketplace${queryString ? `?${queryString}` : ""}`);
+      const res = await fetch(`/api/marketplace${queryString ? `?${queryString}` : ""}`);
       if (!res.ok) {
         throw new Error("Failed to fetch marketplace");
       }

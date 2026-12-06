@@ -12,6 +12,8 @@ interface PromptPanelProps {
   formId: string;
   initialMessage?: string | null;
   isLocked?: boolean;
+  onFirstPrompt?: (prompt: string) => void;
+  generationError?: string | null;
 }
 
 interface Message {
@@ -21,7 +23,7 @@ interface Message {
   timestamp: Date;
 }
 
-export function PromptPanel({ formId, initialMessage, isLocked = false }: PromptPanelProps) {
+export function PromptPanel({ formId, initialMessage, isLocked = false, onFirstPrompt, generationError }: PromptPanelProps) {
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState("");
   const [taggedFields, setTaggedFields] = useState<string[]>([]);
@@ -66,7 +68,20 @@ export function PromptPanel({ formId, initialMessage, isLocked = false }: Prompt
   }, [selectedFieldId, schema, isLocked]);
 
   const handleSend = () => {
-    if (!input.trim() || isGenerating || !schema) return;
+    if (!input.trim() || isGenerating) return;
+
+    if (formId === "new" && onFirstPrompt) {
+      const text = input.trim();
+      setMessages((prev) => [
+        ...prev,
+        { id: crypto.randomUUID(), role: "user", content: text, timestamp: new Date() },
+      ]);
+      setInput("");
+      onFirstPrompt(text);
+      return;
+    }
+
+    if (!schema) return;
 
     const userMessage: Message = {
       id: crypto.randomUUID(),
@@ -148,9 +163,9 @@ export function PromptPanel({ formId, initialMessage, isLocked = false }: Prompt
             </div>
           </div>
         )}
-        {error && (
+        {(error || generationError) && (
           <div className="text-destructive text-sm p-2 bg-destructive/10 rounded">
-            {error}
+            {error || generationError}
           </div>
         )}
         <div ref={messagesEndRef} />

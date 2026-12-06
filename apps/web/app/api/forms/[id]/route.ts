@@ -1,0 +1,54 @@
+import { prisma } from "@/lib/db-server";
+import { currentUser, json } from "@/lib/http";
+import { loadFormAccess, publicForm } from "@/lib/forms/access";
+import { parseFormSchema } from "@/lib/forms/validate";
+
+type Ctx = { params: Promise<{ id: string }> };
+
+export async function GET(_request: Request, { params }: Ctx) {
+  const user = await currentUser();
+  if (!user) return json({ error: "Unauthorized" }, 401);
+  const { id } = await params;
+  const { form, role } = await loadFormAccess(user.id, id);
+  if (!form || !role) return json({ error: form ? "Forbidden" : "Form not found" }, form ? 403 : 404);
+  return json({ data: publicForm(form) });
+}
+
+export async function PATCH(request: Request, { params }: Ctx) {
+  const user = await currentUser();
+  if (!user) return json({ error: "Unauthorized" }, 401);
+  const { id } = await params;
+  const { form, role } = await loadFormAccess(user.id, id);
+  if (!form || !role) return json({ error: form ? "Forbidden" : "Form not found" }, form ? 403 : 404);
+  if (role === "viewer") return json({ error: "Forbidden" }, 403);
+
+  const body = await request.json().catch(() => null);
+  const data: { title?: string; description?: string | null; schema?: object; status?: "draft" | "published" | "closed"; isAnonymous?: boolean } = {};
+  if (typeof body?.title === "string" && body.title.trim()) data.title = body.title.trim();
+  if (typeof body?.description === "string") data.description = body.description;
+  if (typeof body?.isAnonymous === "boolean" && role === "owner") data.isAnonymous = body.isAnonymous;
+  if (body?.status === "draft" || body?.status === "published" || body?.status === "closed") {
+    if (role !== "owner") return json({ error: "Forbidden" }, 403);
+    data.status = body.status;
+  }
+  if (body?.schema) {
+    const parsed = parseFormSchema(body.schema);
+    if (!parsed.success) return json({ error: "Invalid form schema" }, 400);
+    data.schema = parsed.data;
+    if (typeof parsed.data.title === "string") data.title = parsed.data.title;
+  }
+
+  const updated = await prisma.form.update({ where: { id }, data });
+  return json({ data: updated });
+}
+
+export async function DELETE(_request: Request, { params }: Ctx) {
+  const user = await currentUser();
+  if (!user) return json({ error: "Unauthorized" }, 401);
+  const { id } = await params;
+  const { form, role } = await loadFormAccess(user.id, id);
+  if (!form || !role) return json({ error: form ? "Forbidden" : "Form not found" }, form ? 403 : 404);
+  if (role !== "owner") return json({ error: "Forbidden" }, 403);
+  await prisma.form.delete({ where: { id } });
+  return json({ success: true });
+}

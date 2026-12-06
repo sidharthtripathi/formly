@@ -8,11 +8,6 @@ export const marketplaceRouter: Router = Router();
 
 // Helper to get optional user from request (for public routes)
 async function getOptionalUser(req: AuthRequest): Promise<AuthRequest["user"] | undefined> {
-  // Try X-User-Id header first (set by proxy)
-  const userId = req.headers["x-user-id"] as string | undefined;
-  if (userId && await validateUser(userId, req)) {
-    return req.user;
-  }
   // Try Bearer token
   const authHeader = req.headers.authorization;
   if (authHeader?.startsWith("Bearer ")) {
