@@ -2,71 +2,60 @@
 
 import { useState } from "react";
 import { useFormStore } from "@/stores/formStore";
-import { Plus, MoreHorizontal, Pencil, Trash2 } from "lucide-react";
+import { Plus, Pencil, Trash2 } from "lucide-react";
 
-export function PageTabs() {
+export function PageTabs({ pageIndex, onSelect }: { pageIndex: number; onSelect: (index: number) => void }) {
   const { schema, addPage, deletePage, renamePage } = useFormStore();
   const [editingPage, setEditingPage] = useState<number | null>(null);
   const [editValue, setEditValue] = useState("");
-
-  const pages = schema?.pages || [];
+  const pages = schema?.pages ?? [];
 
   return (
-    <div className="border-b bg-background px-4 py-2">
-      <div className="flex items-center gap-1">
-        {pages.map((page, idx) => (
-          <div key={page.id} className="relative group">
-            <button
-              onClick={() => setEditingPage(idx)}
-              className={`px-3 py-1.5 rounded text-sm font-medium transition-colors ${
-                editingPage === idx
-                  ? "bg-primary text-primary-foreground"
-                  : "hover:bg-muted"
-              }`}
-            >
-              {editingPage === idx ? (
-                <input
-                  type="text"
-                  value={editValue}
-                  onChange={(e) => setEditValue(e.target.value)}
-                  onBlur={() => {
-                    renamePage(idx, editValue);
-                    setEditingPage(null);
-                  }}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter") {
-                      renamePage(idx, editValue);
-                      setEditingPage(null);
-                    }
-                    if (e.key === "Escape") {
-                      setEditingPage(null);
-                    }
-                  }}
-                  className="bg-transparent outline-none w-20"
-                  autoFocus
-                />
-              ) : (
-                page.title || `Page ${idx + 1}`
-              )}
-            </button>
-            {editingPage !== idx && pages.length > 1 && (
-              <button
-                onClick={() => deletePage(idx)}
-                className="absolute -top-1 -right-1 p-0.5 bg-destructive text-destructive-foreground rounded opacity-0 group-hover:opacity-100 transition-opacity"
-              >
-                <Trash2 className="w-3 h-3" />
+    <div className="flex flex-wrap items-center gap-2 border-b bg-background px-4 py-2">
+      {pages.map((page, index) => {
+        const title = page.title || `Page ${index + 1}`;
+        const saveTitle = () => {
+          if (editValue.trim()) renamePage(index, editValue.trim());
+          setEditingPage(null);
+        };
+        return (
+          <div key={page.id} className="flex items-center gap-1">
+            {editingPage === index ? (
+              <input aria-label="Page title" autoFocus value={editValue}
+                onChange={(event) => setEditValue(event.target.value)} onBlur={saveTitle}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") saveTitle();
+                  if (event.key === "Escape") setEditingPage(null);
+                }}
+                className="w-28 rounded border bg-background px-2 py-1 text-sm" />
+            ) : (
+              <button type="button" onClick={() => onSelect(index)} aria-pressed={pageIndex === index}
+                className={`rounded px-3 py-1.5 text-sm ${pageIndex === index ? "bg-primary text-primary-foreground" : "hover:bg-muted"}`}>
+                {title}
               </button>
             )}
+            {index === pageIndex && editingPage !== index && (
+              <>
+                <button type="button" aria-label={`Rename ${title}`} onClick={() => {
+                  setEditValue(title);
+                  setEditingPage(index);
+                }}><Pencil className="h-3 w-3" /></button>
+                {pages.length > 1 && (
+                  <button type="button" aria-label={`Delete ${title}`} onClick={() => {
+                    if (!window.confirm(`Delete ${title} and its fields?`)) return;
+                    deletePage(index);
+                    onSelect(Math.max(0, index - 1));
+                  }}><Trash2 className="h-3 w-3" /></button>
+                )}
+              </>
+            )}
           </div>
-        ))}
-        <button
-          onClick={() => addPage()}
-          className="px-3 py-1.5 rounded text-sm hover:bg-muted transition-colors flex items-center gap-1"
-        >
-          <Plus className="w-4 h-4" />
-          Add Page
-        </button>
-      </div>
+        );
+      })}
+      <button type="button" onClick={() => { addPage(); onSelect(pages.length); }}
+        className="flex items-center gap-1 rounded px-3 py-1.5 text-sm hover:bg-muted">
+        <Plus className="h-4 w-4" /> Add Page
+      </button>
     </div>
   );
 }

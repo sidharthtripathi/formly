@@ -1,22 +1,11 @@
-import { prisma } from "@/lib/db-server";
-import { json } from "@/lib/http";
+import { loadPublishedForm } from "@/lib/forms/public";
+import { currentUser, json } from "@/lib/http";
 
-type Ctx = { params: Promise<{ slug: string }> };
-
-export async function GET(_request: Request, { params }: Ctx) {
+export async function GET(_request: Request, { params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
-  const form = await prisma.form.findUnique({ where: { publicSlug: slug } });
-  if (!form || !form.isPublished) return json({ error: "Form not found" }, 404);
-  return json({
-    data: {
-      id: form.id,
-      title: form.title,
-      description: form.description,
-      schema: form.schema,
-      isPublished: form.isPublished,
-      isAnonymous: form.isAnonymous,
-      publicSlug: form.publicSlug,
-      status: form.status,
-    },
-  });
+  const form = await loadPublishedForm(slug);
+  if (!form) return json({ error: "Form not found" }, 404);
+  if (!form.isAnonymous && !(await currentUser())) return json({ error: "Sign in required" }, 401);
+  if (form.status !== "published") return json({ error: "This form is not accepting responses." }, 409);
+  return json({ data: form });
 }

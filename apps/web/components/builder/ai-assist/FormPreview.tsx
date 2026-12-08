@@ -4,9 +4,8 @@ import { useFormStore } from "@/stores/formStore";
 import { FieldRenderer } from "@/components/builder/shared/FieldRenderer";
 import { PageRenderer } from "@/components/filler/PageRenderer";
 import { cn } from "@/lib/utils";
-import type { FormSchema, FormField } from "@formly/shared/types/form-schema";
+import type { FormSchema } from "@formly/shared/types/form-schema";
 import { Pencil, Trash2, Sparkles } from "lucide-react";
-import { useEffect, useState } from "react";
 
 interface FormPreviewProps {
   schema: FormSchema | null;
@@ -25,18 +24,7 @@ export function FormPreview({
 }: FormPreviewProps) {
   const { deleteField, streamedFields, isGenerating } = useFormStore();
 
-  // Combine schema fields with streamed fields for real-time display
-  const [displayFields, setDisplayFields] = useState<FormField[]>([]);
-
-  useEffect(() => {
-    if (schema?.fields && schema.fields.length > 0) {
-      // Use schema fields as the source of truth once we have them
-      setDisplayFields(schema.fields);
-    } else if (streamedFields.length > 0) {
-      // Show streamed fields in real-time before full schema is ready
-      setDisplayFields(streamedFields);
-    }
-  }, [schema, streamedFields]);
+  const displayFields = schema?.fields.length ? schema.fields : streamedFields;
 
   if (!schema && streamedFields.length === 0) {
     return (
@@ -65,7 +53,7 @@ export function FormPreview({
             <PageRenderer
               schema={schema}
               formId="preview"
-              isAnonymous={true}
+              preview
             />
           </div>
         </div>

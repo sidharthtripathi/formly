@@ -38,6 +38,7 @@ export interface User {
 export interface Form {
   id: string;
   ownerId: string;
+  role?: "owner" | "admin" | "editor" | "viewer";
   title: string;
   description?: string;
   schema: import('./form-schema').FormSchema;

@@ -69,6 +69,8 @@ export interface FormSchema {
     allowMultipleSubmissions: boolean;
     successMessage: string;
     redirectUrl?: string;
+    opensAt?: string;
+    closesAt?: string;
     formStyle?: 'default' | 'conversational';
   };
   version: number;

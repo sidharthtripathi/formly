@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useFormStore } from "@/stores/formStore";
 import { SplitEditor } from "./ai-assist/SplitEditor";
 import { ManualEditor } from "./manual/ManualEditor";
@@ -9,26 +9,61 @@ import { CreditsBanner } from "./CreditsBanner";
 import { CreditsCounter } from "./CreditsCounter";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { CollaboratorsEditor } from "./shared/CollaboratorsEditor";
 import { PublishModal } from "./shared/PublishModal";
 import { motion, AnimatePresence } from "framer-motion";
 import { Check, Loader2, Sparkles } from "lucide-react";
-import Link from "next/link";
+import { authedFetch } from "@/lib/api-helpers";
+import type { Form } from "@formly/shared/types/api";
+import type { FormSchema } from "@formly/shared/types/form-schema";
 
 interface BuilderShellProps {
-  formId: string;
-  initialSchema?: import("@formly/shared/types/form-schema").FormSchema;
+  form: Form;
+  initialSchema: FormSchema;
   initialMessage?: string | null;
   isLocked?: boolean;
-  onFirstPrompt?: (prompt: string) => void;
   generationError?: string | null;
 }
 
-export function BuilderShell({ formId, initialSchema, initialMessage, isLocked = false, onFirstPrompt, generationError }: BuilderShellProps) {
-  const { schema, builderMode } = useFormStore();
+export function BuilderShell({ form, initialSchema, initialMessage, isLocked = false, generationError }: BuilderShellProps) {
+  const { schema, builderMode, setSchema } = useFormStore();
   const [saveStatus, setSaveStatus] = useState<"idle" | "saving" | "saved">("idle");
+  const [error, setError] = useState("");
   const [showPublishModal, setShowPublishModal] = useState(false);
+  const [published, setPublished] = useState(form.status === "published");
+  const currentSchema = schema ?? initialSchema;
+  const saved = useRef(currentSchema);
+  const inFlight = useRef<Promise<void> | null>(null);
 
-  const currentSchema = schema || initialSchema;
+  useEffect(() => {
+    if (isLocked || showPublishModal || saved.current === currentSchema || !currentSchema.title.trim()) return;
+    let disposed = false;
+    const timer = setTimeout(() => {
+      const save = async () => {
+        await inFlight.current;
+        if (disposed || saved.current === currentSchema) return;
+        setSaveStatus("saving");
+        setError("");
+        const request = authedFetch(`/api/forms/${form.id}`, {
+          method: "PATCH", body: JSON.stringify({ schema: currentSchema }),
+        }).then(() => {
+          saved.current = currentSchema;
+          setSaveStatus("saved");
+        }).catch((error: unknown) => {
+          setSaveStatus("idle");
+          setError(error instanceof Error ? error.message : "Could not save your changes.");
+        });
+        inFlight.current = request;
+        await request;
+        if (inFlight.current === request) inFlight.current = null;
+      };
+      void save();
+    }, 400);
+    return () => {
+      disposed = true;
+      clearTimeout(timer);
+    };
+  }, [currentSchema, form.id, isLocked, showPublishModal]);
 
   return (
     <div className="min-h-screen flex flex-col bg-background">
@@ -47,7 +82,10 @@ export function BuilderShell({ formId, initialSchema, initialMessage, isLocked =
             </span>
             <Input
               type="text"
-              defaultValue={currentSchema?.title || ""}
+              aria-label="Form title"
+              value={currentSchema.title}
+              disabled={isLocked}
+              onChange={(event) => setSchema({ ...currentSchema, title: event.target.value })}
               placeholder="Untitled Form"
               className="bg-transparent border-0 text-lg font-medium focus:outline-none focus:ring-0 w-auto min-w-[200px] h-8"
             />
@@ -82,15 +120,20 @@ export function BuilderShell({ formId, initialSchema, initialMessage, isLocked =
           <div className="flex items-center gap-3">
             <CreditsCounter />
             <ModeToggle />
-            <Button onClick={() => setShowPublishModal(true)} size="sm">
-              Publish
-            </Button>
+            {form.role === "owner" && <CollaboratorsEditor formId={form.id} />}
+            {published && <span className="text-sm text-primary">Published</span>}
+            {(form.role === "owner" || form.role === "admin") && (
+              <Button onClick={() => setShowPublishModal(true)} disabled={isLocked || saveStatus === "saving" || !currentSchema.title.trim()} size="sm">
+                {published ? "Share" : "Publish"}
+              </Button>
+            )}
           </div>
         </div>
       </motion.header>
 
       {/* Credit Exhausted Banner */}
       <CreditsBanner />
+      {error && <p role="alert" className="px-4 py-2 text-sm text-destructive">{error}</p>}
 
       {/* Main Content */}
       <motion.div
@@ -101,9 +144,9 @@ export function BuilderShell({ formId, initialSchema, initialMessage, isLocked =
         className="flex-1"
       >
         {builderMode === "ai" ? (
-          <SplitEditor formId={formId} initialMessage={initialMessage} isLocked={isLocked} onFirstPrompt={onFirstPrompt} generationError={generationError} />
+          <SplitEditor initialMessage={initialMessage} isLocked={isLocked} generationError={generationError} />
         ) : (
-          <ManualEditor formId={formId} />
+          <ManualEditor />
         )}
       </motion.div>
 
@@ -111,7 +154,13 @@ export function BuilderShell({ formId, initialSchema, initialMessage, isLocked =
       <AnimatePresence>
         {showPublishModal && (
           <PublishModal
-            formId={formId}
+            form={form}
+            schema={currentSchema}
+            onPublished={(updated) => {
+              saved.current = updated.schema;
+              setSchema(updated.schema);
+              setPublished(updated.status === "published");
+            }}
             open={showPublishModal}
             onClose={() => setShowPublishModal(false)}
           />

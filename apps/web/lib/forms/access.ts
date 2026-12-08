@@ -1,6 +1,6 @@
 import { prisma } from "@/lib/db-server";
 
-export type FormRole = "owner" | "editor" | "viewer";
+export type FormRole = "owner" | "admin" | "editor" | "viewer";
 
 export async function loadFormAccess(userId: string, formId: string) {
   const form = await prisma.form.findUnique({
@@ -11,7 +11,9 @@ export async function loadFormAccess(userId: string, formId: string) {
   if (form.ownerId === userId) return { form, role: "owner" as const };
   const collaborator = form.collaborators.find((item) => item.userId === userId);
   if (!collaborator) return { form, role: null };
-  return { form, role: collaborator.role === "viewer" ? ("viewer" as const) : ("editor" as const) };
+  const role: FormRole | null = collaborator.role === "viewer" || collaborator.role === "editor" || collaborator.role === "admin"
+    ? collaborator.role : null;
+  return { form, role };
 }
 
 export function publicForm(form: { collaborators?: unknown }) {

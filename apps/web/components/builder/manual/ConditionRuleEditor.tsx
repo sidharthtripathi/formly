@@ -151,6 +151,7 @@ export function ConditionRuleEditor({
                     </select>
                   ) : (
                     <input
+                      aria-label="Condition value"
                       type="text"
                       value={String(rule.value)}
                       onChange={(e) => updateRule(idx, { value: e.target.value })}

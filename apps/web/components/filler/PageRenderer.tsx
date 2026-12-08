@@ -1,70 +1,65 @@
 "use client";
 
 import { useState, useCallback, useMemo } from "react";
-import { useRouter } from "next/navigation";
 import { FieldRenderer } from "@/components/builder/shared/FieldRenderer";
-import { ConditionalWrapper } from "./ConditionalWrapper";
 import { ProgressBar } from "./ProgressBar";
 import { Button } from "@/components/ui/button";
-import type { FormSchema, FormField } from "@formly/shared/types/form-schema";
+import type { FormSchema } from "@formly/shared/types/form-schema";
 import { useSubmitResponse } from "@/hooks/useResponses";
-import { validateFieldValue } from "@formly/shared/utils";
+import { getPageJump, isFieldVisible, isInputField, validateField } from "@/lib/forms/answers";
 import { ChevronLeft, ChevronRight, Check } from "lucide-react";
 
 interface PageRendererProps {
   schema: FormSchema;
   formId: string;
-  isAnonymous: boolean;
+  preview?: boolean;
 }
 
-export function PageRenderer({ schema, formId, isAnonymous }: PageRendererProps) {
+export function PageRenderer({ schema, formId, preview = false }: PageRendererProps) {
   const [currentPage, setCurrentPage] = useState(0);
+  const [previousPages, setPreviousPages] = useState<number[]>([]);
   const [answers, setAnswers] = useState<Record<string, unknown>>({});
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isComplete, setIsComplete] = useState(false);
-  const router = useRouter();
   const submitResponse = useSubmitResponse();
 
-  const pages = schema.pages.length > 0 ? schema.pages : [{ id: "default", index: 0, title: "" }];
+  const pages = useMemo(() => schema.pages.length > 0 ? schema.pages : [{ id: "default", index: 0, title: "" }], [schema.pages]);
   const totalPages = pages.length;
 
   const currentPageFields = useMemo(
     () =>
       schema.fields
-        .filter((f) => f.pageIndex === currentPage && f.type !== "page_break" && f.type !== "hidden_field" && f.type !== "section_header" && f.type !== "statement")
+        .filter((f) => f.pageIndex === pages[currentPage]?.index && f.type !== "page_break" && f.type !== "hidden_field")
         .sort((a, b) => a.order - b.order),
-    [schema.fields, currentPage]
+    [schema.fields, pages, currentPage]
   );
 
-  const visibleFields = useMemo(() => {
-    return currentPageFields.filter((f) => {
-      const conditions = f.conditions;
-      if (!conditions || conditions.length === 0) return true;
-      return evaluateConditions(conditions, answers);
-    });
-  }, [currentPageFields, answers]);
+  const visibleFields = currentPageFields.filter((field) => isFieldVisible(field, answers));
 
-  const validatePage = useCallback((): boolean => {
-    const newErrors: Record<string, string> = {};
-    visibleFields.forEach((field) => {
-      const result = validateFieldValue(field.type, answers[field.id], field.required);
-      if (!result.valid) {
-        newErrors[field.id] = result.error || "Invalid value";
-      }
-    });
-    setErrors(newErrors);
-    return Object.keys(newErrors).length === 0;
-  }, [visibleFields, answers]);
+  const validatePage = () => {
+    const nextErrors: Record<string, string> = {};
+    for (const field of visibleFields.filter(isInputField)) {
+      const error = validateField(field, answers);
+      if (error) nextErrors[field.id] = error;
+    }
+    setErrors(nextErrors);
+    return Object.keys(nextErrors).length === 0;
+  };
 
   const handleNext = () => {
-    if (validatePage()) {
-      setCurrentPage((p) => Math.min(p + 1, totalPages - 1));
-    }
+    if (!validatePage()) return;
+    const jumpTo = getPageJump(visibleFields, answers);
+    const jumpIndex = jumpTo ? pages.findIndex((page) => page.id === jumpTo) : -1;
+    setPreviousPages([...previousPages, currentPage]);
+    setCurrentPage(jumpIndex > currentPage ? jumpIndex : currentPage + 1);
   };
 
   const handlePrev = () => {
-    setCurrentPage((p) => Math.max(p - 1, 0));
+    const previous = previousPages.at(-1);
+    if (previous === undefined) return;
+    setPreviousPages(previousPages.slice(0, -1));
+    setCurrentPage(previous);
   };
 
   const handleSubmit = async () => {
@@ -72,18 +67,12 @@ export function PageRenderer({ schema, formId, isAnonymous }: PageRendererProps)
 
     setIsSubmitting(true);
     try {
-      await submitResponse.mutateAsync({
-        formId,
-        answers,
-        metadata: {
-          userAgent: navigator.userAgent,
-          submittedAt: new Date().toISOString(),
-        },
-        respondentId: isAnonymous ? undefined : undefined,
-      });
+      if (!preview) await submitResponse.mutateAsync({ formId, answers });
       setIsComplete(true);
-    } catch {
-      setErrors({ _submit: "Failed to submit. Please try again." });
+      const destination = schema.settings?.redirectUrl;
+      if (!preview && destination && /^https?:\/\//i.test(destination)) window.location.assign(destination);
+    } catch (error) {
+      setErrors({ _submit: error instanceof Error ? error.message : "Failed to submit. Please try again." });
     } finally {
       setIsSubmitting(false);
     }
@@ -123,14 +112,14 @@ export function PageRenderer({ schema, formId, isAnonymous }: PageRendererProps)
 
       <div className="space-y-6">
         {visibleFields.map((field) => (
-          <ConditionalWrapper key={field.id} field={field} answers={answers}>
+          <div key={field.id}>
             <FieldRenderer
               field={field}
               value={answers[field.id]}
               onChange={(val) => handleFieldChange(field.id, val)}
               error={errors[field.id]}
             />
-          </ConditionalWrapper>
+          </div>
         ))}
       </div>
 
@@ -170,40 +159,4 @@ export function PageRenderer({ schema, formId, isAnonymous }: PageRendererProps)
       </div>
     </div>
   );
-}
-
-function evaluateConditions(
-  rules: import("@formly/shared/types/form-schema").ConditionalRule[],
-  answers: Record<string, unknown>
-): boolean {
-  return rules.every((rule) => {
-    const fieldValue = answers[rule.fieldId];
-    let matches = false;
-
-    switch (rule.operator) {
-      case "equals":
-        matches = String(fieldValue) === String(rule.value);
-        break;
-      case "not_equals":
-        matches = String(fieldValue) !== String(rule.value);
-        break;
-      case "contains":
-        matches = String(fieldValue).includes(String(rule.value));
-        break;
-      case "greater_than":
-        matches = Number(fieldValue) > Number(rule.value);
-        break;
-      case "less_than":
-        matches = Number(fieldValue) < Number(rule.value);
-        break;
-      case "is_empty":
-        matches = fieldValue === undefined || fieldValue === null || fieldValue === "";
-        break;
-      case "is_not_empty":
-        matches = fieldValue !== undefined && fieldValue !== null && fieldValue !== "";
-        break;
-    }
-
-    return matches;
-  });
 }

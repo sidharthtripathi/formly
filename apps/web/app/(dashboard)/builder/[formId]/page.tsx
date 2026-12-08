@@ -1,256 +1,122 @@
 "use client";
 
-import { Suspense, useEffect, useState, useRef, useCallback } from "react";
-import { useParams, useSearchParams, useRouter } from "next/navigation";
-import { Button } from "@/components/ui/button";
+import { Suspense, useEffect, useRef, useState } from "react";
+import { useParams, useRouter, useSearchParams } from "next/navigation";
+import Link from "next/link";
 import { BuilderShell } from "@/components/builder/BuilderShell";
-import { InitialGenerationScreen } from "@/components/builder/InitialGenerationScreen";
+import { Button } from "@/components/ui/button";
 import { useFormStore } from "@/stores/formStore";
-import { useForm, useCreateForm } from "@/hooks/useForms";
+import { useCreateForm, useForm } from "@/hooks/useForms";
 import { useFormGeneration } from "@/hooks/useAI";
 import type { FormSchema } from "@formly/shared/types/form-schema";
+import type { Form } from "@formly/shared/types/api";
 
-type GenerationPhase = "idle" | "creating" | "generating" | "done";
-
-function createEmptySchema(): FormSchema {
-  return {
-    id: "new",
-    title: "Untitled Form",
-    description: "",
-    pages: [{ id: crypto.randomUUID(), index: 0, title: "Page 1" }],
-    fields: [],
-    settings: {
-      showProgressBar: true,
-      allowMultipleSubmissions: false,
-      successMessage: "Thank you for your response!",
-    },
-    version: 1,
+function starterSchema(template: string | null): FormSchema {
+  const starters: Record<string, [string, Array<[string, FormSchema["fields"][number]["type"]]>]> = {
+    contact: ["Contact Form", [["Name", "short_text"], ["Email", "email"], ["Message", "long_text"]]],
+    feedback: ["Customer Feedback", [["Overall rating", "rating"], ["Feedback", "long_text"]]],
+    event: ["Event Registration", [["Attendee name", "short_text"], ["Email", "email"], ["Dietary needs", "long_text"]]],
+    "job-app": ["Job Application", [["Name", "short_text"], ["Email", "email"], ["Portfolio or résumé link", "url"], ["Cover letter", "long_text"]]],
+    survey: ["Customer Survey", [["How satisfied are you?", "rating"], ["What could we improve?", "long_text"]]],
+    "lead-gen": ["Lead Generation", [["Name", "short_text"], ["Work email", "email"], ["Company", "short_text"]]],
+    "bug-report": ["Bug Report", [["Summary", "short_text"], ["Steps to reproduce", "long_text"]]],
+    booking: ["Meeting Booking", [["Name", "short_text"], ["Email", "email"], ["Preferred time", "date_time"]]],
   };
+  const [title, fields] = template && Object.hasOwn(starters, template) ? starters[template] : ["Untitled Form", []];
+  return {
+    id: crypto.randomUUID(), title, version: 1,
+    pages: [{ id: crypto.randomUUID(), index: 0, title: "Page 1" }],
+    fields: fields.map(([label, type], order) => ({
+      id: crypto.randomUUID(), label, type, order, pageIndex: 0, required: order === 0,
+    })),
+    settings: { showProgressBar: true, allowMultipleSubmissions: false, successMessage: "Thank you for your response!" },
+  };
+}
+
+function CreateDraft({ template }: { template: string | null }) {
+  const router = useRouter();
+  const { mutateAsync } = useCreateForm();
+  const started = useRef(false);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    if (started.current) return;
+    started.current = true;
+    const schema = starterSchema(template);
+    const prompt = sessionStorage.getItem("newFormPrompt");
+    void mutateAsync({ title: schema.title, schema }).then((form) => {
+      sessionStorage.removeItem("newFormPrompt");
+      if (prompt) sessionStorage.setItem(`prompt:${form.id}`, prompt);
+      router.replace(`/builder/${form.id}`);
+    }).catch((error: unknown) => {
+      setError(error instanceof Error ? error.message : "Failed to create form.");
+    });
+  }, [mutateAsync, router, template]);
+
+  return error
+    ? <p role="alert" className="p-8">{error} <Link className="underline" href="/">Return to dashboard</Link></p>
+    : <p className="p-8" role="status">Creating draft…</p>;
+}
+
+function LoadedBuilder({ form }: { form: Form }) {
+  const [initialSchema] = useState(() => ({
+    ...form.schema,
+    id: form.schema.id ?? form.id,
+    description: form.schema.description ?? form.description ?? undefined,
+    pages: form.schema.pages?.length ? form.schema.pages : [{ id: "page-1", index: 0, title: "Page 1" }],
+    fields: (form.schema.fields ?? []).map((field, index) => ({
+      ...field, pageIndex: field.pageIndex ?? 0, order: field.order ?? index,
+    })),
+    settings: {
+      ...form.schema.settings,
+      showProgressBar: form.schema.settings?.showProgressBar ?? true,
+      allowMultipleSubmissions: form.schema.settings?.allowMultipleSubmissions ?? true,
+      successMessage: form.schema.settings?.successMessage ?? "Thank you for your response!",
+    },
+  }));
+  const loadSchema = useFormStore((state) => state.loadSchema);
+  const [ready, setReady] = useState(false);
+  const [prompt, setPrompt] = useState<string | null>(null);
+  const { generate, stop, isGenerating, error } = useFormGeneration();
+  const initialized = useRef(false);
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      if (initialized.current) return;
+      initialized.current = true;
+      const promptKey = `prompt:${form.id}`;
+      const initialPrompt = sessionStorage.getItem(promptKey);
+      sessionStorage.removeItem(promptKey);
+      loadSchema(initialSchema, initialPrompt ? "ai" : "manual");
+      setReady(true);
+      if (initialPrompt) {
+        setPrompt(initialPrompt);
+        void generate(initialPrompt);
+      }
+    }, 0);
+    return () => clearTimeout(timer);
+  }, [form.id, generate, initialSchema, loadSchema]);
+
+  if (!ready) return <p className="p-8" role="status">Loading editor…</p>;
+  return (
+    <>
+      {isGenerating && <Button onClick={stop} variant="outline" className="m-2">Stop generation</Button>}
+      <BuilderShell form={form} initialSchema={initialSchema} initialMessage={prompt} isLocked={isGenerating} generationError={error} />
+    </>
+  );
 }
 
 function BuilderContent() {
-  const params = useParams();
-  const searchParams = useSearchParams();
-  const router = useRouter();
-  const formId = params.formId as string;
-  const prompt = searchParams.get("prompt") || sessionStorage.getItem("newFormPrompt");
-  const template = searchParams.get("template");
-
-  const [phase, setPhase] = useState<GenerationPhase>("idle");
-  const [initializedFormId, setInitializedFormId] = useState<string | null>(null);
-  const [initError, setInitError] = useState<string | null>(null);
-
-  const { data: form, isLoading } = useForm(formId);
-  const { setSchema, schema, clearStreamedFields, setGenerating } = useFormStore();
-  const createForm = useCreateForm();
-  const { generate, stop, isGenerating, hasStartedStreaming, error: generationError } = useFormGeneration(formId);
-
-  const hasStartedGeneration = useRef(false);
-  const currentPrompt = useRef<string | null>(null);
-  const initStarted = useRef(false); // Guard against StrictMode double-invocation
-
-  // Track when we should transition from "creating" to "generating"
-  useEffect(() => {
-    if (hasStartedStreaming && phase === "creating") {
-      setPhase("generating");
-    }
-  }, [hasStartedStreaming, phase]);
-
-  // Track when generation is complete
-  useEffect(() => {
-    if (generationError && (phase === "creating" || phase === "generating")) {
-      setPhase("done");
-      setGenerating(false);
-      return;
-    }
-    if (!isGenerating && phase === "generating" && hasStartedStreaming) {
-      setPhase("done");
-      setGenerating(false);
-    }
-  }, [isGenerating, hasStartedStreaming, phase, setGenerating, generationError]);
-
-  // Initialize: create form and start generation for new forms with prompt
-  useEffect(() => {
-    async function initNewForm() {
-      // Guard against StrictMode double-invocation and concurrent calls
-      if (initStarted.current) return;
-      if (formId !== "new" || phase !== "idle" || initializedFormId) return;
-
-      // No prompt/template - just show builder normally
-      if (!prompt && !template) {
-        return;
-      }
-
-      setPhase("creating");
-      currentPrompt.current = prompt;
-
-      try {
-        initStarted.current = true; // Mark as started before async operation
-
-        // Create form in database
-        const newForm = await createForm.mutateAsync({
-          title: "Untitled Form",
-          description: "",
-          schema: createEmptySchema(),
-        });
-
-        // @ts-ignore - form ID is returned
-        const newFormId = newForm.id;
-
-        // Clear sessionStorage now that we've consumed the prompt
-        sessionStorage.removeItem("newFormPrompt");
-
-        // Update URL without query params using history replaceState to prevent navigation state resets
-        window.history.replaceState(null, "", `/builder/${newFormId}`);
-
-        setInitializedFormId(newFormId);
-        setSchema(createEmptySchema());
-
-        // Start generation after form is created
-        // The useEffect watching hasStartedStreaming will transition to "generating"
-      } catch (err) {
-        console.error("Failed to create form:", err);
-        initStarted.current = false; // Reset so retry is possible
-        setPhase("idle");
-        setInitError(err instanceof Error ? err.message : "Failed to create form");
-      }
-    }
-
-    initNewForm();
-  }, [formId, phase, initializedFormId, prompt, template, createForm, router]);
-
-  // Start generation once we have the form ID
-  useEffect(() => {
-    if (phase === "creating" && initializedFormId && !hasStartedGeneration.current && currentPrompt.current) {
-      hasStartedGeneration.current = true;
-      clearStreamedFields();
-      setGenerating(true);
-      generate(currentPrompt.current, initializedFormId);
-    }
-  }, [phase, initializedFormId, generate, clearStreamedFields, setGenerating]);
-
-  // Handle cancel during creating/generating phases
-  const handleCancel = useCallback(() => {
-    if (phase === "creating" && !initializedFormId) {
-      // Form not created yet, just go back home
-      router.push("/");
-      return;
-    }
-    if (phase === "generating") {
-      stop();
-      setPhase("done"); // Transition to done - user will see partial form
-    }
-  }, [phase, stop, initializedFormId, router]);
-
-  // Handle error state
-  if (formId === "new" && initError) {
-    return (
-      <div className="min-h-screen flex items-center justify-center">
-        <div className="text-center">
-          <p className="text-destructive mb-4">Failed to create form: {initError}</p>
-          <Button variant="outline" onClick={() => router.push("/")}>
-            Go back home
-          </Button>
-        </div>
-      </div>
-    );
-  }
-
-  // Phase: "creating" - showing initial generation screen while form is being created
-  if (formId === "new" && phase === "creating" && !initializedFormId) {
-    return (
-      <InitialGenerationScreen
-        prompt={prompt || ""}
-        phase="creating"
-        onCancel={handleCancel}
-      />
-    );
-  }
-
-  // Determine which ID to use for the form
-  const displayFormId = formId !== "new" ? formId : initializedFormId;
-
-  // Loading state for existing forms (skip if initialized from new so it doesn't unmount BuilderShell)
-  if (isLoading && !initializedFormId) {
-    return (
-      <div className="min-h-screen flex items-center justify-center">
-        <div className="text-center">
-          <div className="w-8 h-8 border-4 border-primary border-t-transparent rounded-full animate-spin mx-auto mb-4" />
-          <p className="text-muted-foreground">Loading form...</p>
-        </div>
-      </div>
-    );
-  }
-
-  // Default empty form (no prompt or template)
-  const isDefaultNew = formId === "new" && !prompt && !template && !initializedFormId;
-
-  const startFromPrompt = async (text: string) => {
-    setInitError(null);
-    setPhase("creating");
-    currentPrompt.current = text;
-    try {
-      const newForm = await createForm.mutateAsync({
-        title: "Untitled Form",
-        description: "",
-        schema: createEmptySchema(),
-      });
-      window.history.replaceState(null, "", `/builder/${newForm.id}`);
-      setSchema(createEmptySchema());
-      setInitializedFormId(newForm.id);
-    } catch (err) {
-      setPhase("idle");
-      setInitError(err instanceof Error ? err.message : "Failed to create form");
-    }
-  };
-
-  if (isDefaultNew) {
-    return <BuilderShell formId="new" initialSchema={createEmptySchema()} onFirstPrompt={startFromPrompt} />;
-  }
-
-  // Render the builder wrapper, ensuring we don't unmount between phases
-  if (displayFormId) {
-    const formData = form as { schema?: FormSchema } | null | undefined;
-    const currentSchema = schema || formData?.schema;
-    const isLocked = (phase === "creating" || phase === "generating") && !!initializedFormId;
-
-    return (
-      <BuilderShell
-        formId={displayFormId}
-        initialSchema={currentSchema}
-        initialMessage={currentPrompt.current}
-        isLocked={isLocked}
-        generationError={generationError}
-      />
-    );
-  }
-
-  // Fallback - should not reach here normally
-  return (
-    <div className="min-h-screen flex items-center justify-center">
-      <div className="text-center">
-        <div className="w-8 h-8 border-4 border-primary border-t-transparent rounded-full animate-spin mx-auto mb-4" />
-        <p className="text-muted-foreground">Loading...</p>
-      </div>
-    </div>
-  );
-}
-
-function LoadingFallback() {
-  return (
-    <div className="min-h-screen flex items-center justify-center">
-      <div className="text-center">
-        <div className="w-8 h-8 border-4 border-primary border-t-transparent rounded-full animate-spin mx-auto mb-4" />
-        <p className="text-muted-foreground">Loading...</p>
-      </div>
-    </div>
-  );
+  const { formId } = useParams<{ formId: string }>();
+  const params = useSearchParams();
+  const { data: form, isLoading, error } = useForm(formId);
+  if (formId === "new") return <CreateDraft template={params.get("template")} />;
+  if (isLoading) return <p className="p-8" role="status">Loading form…</p>;
+  if (!form) return <p role="alert" className="p-8">{error?.message || "Form not found."} <Link className="underline" href="/">Return to dashboard</Link></p>;
+  if (form.role === "viewer") return <p className="p-8"><Link className="underline" href={`/forms/${form.id}/responses`}>View form responses</Link></p>;
+  return <LoadedBuilder key={form.id} form={form} />;
 }
 
 export default function BuilderPage() {
-  return (
-    <Suspense fallback={<LoadingFallback />}>
-      <BuilderContent />
-    </Suspense>
-  );
+  return <Suspense fallback={<p className="p-8">Loading editor…</p>}><BuilderContent /></Suspense>;
 }

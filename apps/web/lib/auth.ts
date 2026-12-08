@@ -37,7 +37,8 @@ providers.push(
       if (!credentials?.email || !credentials?.password) return null;
       const email = credentials.email as string;
       const password = credentials.password as string;
-      const user = await prisma.user.findUnique({ where: { email } });
+      const user = await prisma.user.findUnique({ where: { email } })
+        ?? await prisma.user.findFirst({ where: { email: { equals: email, mode: "insensitive" } } });
       if (!user?.passwordHash) return null;
       const isValid = await bcrypt.compare(password, user.passwordHash);
       if (!isValid) return null;

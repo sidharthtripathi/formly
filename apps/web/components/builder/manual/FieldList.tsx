@@ -19,10 +19,10 @@ import {
 } from "@dnd-kit/sortable";
 
 interface FieldListProps {
-  formId: string;
+  pageIndex: number;
 }
 
-export function FieldList({ formId }: FieldListProps) {
+export function FieldList({ pageIndex }: FieldListProps) {
   const { schema, reorderFields, selectField, selectedFieldId } = useFormStore();
 
   const sensors = useSensors(
@@ -34,7 +34,6 @@ export function FieldList({ formId }: FieldListProps) {
 
   if (!schema) return null;
 
-  const pageIndex = schema.pages.length - 1; // Current page
   const pageFields = schema.fields
     .filter((f) => f.pageIndex === pageIndex && f.type !== "page_break")
     .sort((a, b) => a.order - b.order);

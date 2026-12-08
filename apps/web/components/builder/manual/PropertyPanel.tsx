@@ -94,10 +94,11 @@ export function PropertyPanel({ fieldId }: PropertyPanelProps) {
 
       {/* Label */}
       <div className="space-y-2">
-        <label className="text-sm font-medium">Label</label>
+        <label htmlFor="field-label" className="text-sm font-medium">Label</label>
         <Input
           value={field.label}
           onChange={(e) => updateField(fieldId, { label: e.target.value })}
+          id="field-label"
           placeholder="Field label"
         />
       </div>

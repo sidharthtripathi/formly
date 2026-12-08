@@ -7,13 +7,14 @@
     "packages/*"
   ],
   "scripts": {
-    "dev": "turbo dev",
-    "build": "turbo build",
-    "lint": "turbo lint",
-    "db:push": "turbo run db:push",
-    "db:migrate": "turbo db:migrate",
-    "db:studio": "turbo run db:studio",
-    "format": "prettier --write \"**/*.{ts,tsx,md}\""
+    "dev": "npm run dev --workspace @formly/web",
+    "build": "npm run build --workspace @formly/web",
+    "lint": "npm run lint --workspace @formly/web",
+    "db:push": "prisma db push --schema apps/web/prisma/schema.prisma",
+    "db:migrate": "prisma migrate deploy --schema apps/web/prisma/schema.prisma",
+    "db:studio": "prisma studio --schema apps/web/prisma/schema.prisma",
+    "format": "prettier --write \"**/*.{ts,tsx,md}\"",
+    "db:generate": "prisma generate --schema apps/web/prisma/schema.prisma"
   },
   "devDependencies": {
     "prettier": "^3.3.0",
@@ -21,7 +22,7 @@
     "typescript": "^5.7.0"
   },
   "engines": {
-    "node": ">=18"
+    "node": ">=24"
   },
   "packageManager": "npm@11.0.0"
 }

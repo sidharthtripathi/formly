@@ -11,3 +11,7 @@ bun.lockb
 *.log
 coverage/
 formly-product-spec.md:Zone.Identifier
+
+# Browser test output
+playwright-report/
+test-results/

@@ -1,39 +1,20 @@
-import { notFound } from "next/navigation";
-import { usePublicForm } from "@/hooks/useForms";
+import { notFound, redirect } from "next/navigation";
 import { FormFiller } from "@/components/filler/FormFiller";
+import { loadPublishedForm } from "@/lib/forms/public";
+import { currentUser } from "@/lib/http";
 
-interface PageProps {
-  params: Promise<{ publicSlug: string }>;
-}
-
-export default async function PublicFormPage({ params }: PageProps) {
+export default async function PublicFormPage({ params }: { params: Promise<{ publicSlug: string }> }) {
   const { publicSlug } = await params;
-
-  if (!publicSlug) {
-    notFound();
+  const form = await loadPublishedForm(publicSlug);
+  if (!form) notFound();
+  if (form.status === "published" && !form.isAnonymous && !(await currentUser())) {
+    redirect(`/login?callbackUrl=${encodeURIComponent(`/f/${publicSlug}`)}`);
   }
-
   return (
-    <div className="min-h-screen bg-background">
-      <div className="container mx-auto px-4 py-8 max-w-3xl">
-        <PublicFormContent slug={publicSlug} />
+    <main className="min-h-screen bg-background">
+      <div className="container mx-auto max-w-3xl px-4 py-8">
+        <FormFiller form={form} />
       </div>
-    </div>
-  );
-}
-
-function PublicFormContent({ slug }: { slug: string }) {
-  // Using a simple fetch approach for SSR
-  // In a real app, you'd use a server component with proper data fetching
-  return (
-    <div className="animate-pulse space-y-4">
-      <div className="h-8 bg-muted rounded w-1/2" />
-      <div className="h-4 bg-muted rounded w-3/4" />
-      <div className="space-y-3 mt-8">
-        <div className="h-12 bg-muted rounded" />
-        <div className="h-12 bg-muted rounded" />
-        <div className="h-12 bg-muted rounded" />
-      </div>
-    </div>
+    </main>
   );
 }

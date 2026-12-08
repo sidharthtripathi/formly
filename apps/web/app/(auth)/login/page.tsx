@@ -1,9 +1,9 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { signIn } from "next-auth/react";
+import { signInWithPassword } from "../actions";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -19,7 +19,6 @@ import { ThemeToggle } from "@/components/ui/theme-toggle";
 import { Sparkles } from "lucide-react";
 
 export default function LoginPage() {
-  const router = useRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
@@ -27,22 +26,11 @@ export default function LoginPage() {
   const [oauth, setOauth] = useState<string[]>([]);
 
   useEffect(() => {
-    // Check if already logged in
-    fetch("/api/auth/session")
-      .then((res) => res.json())
-      .then((data) => {
-        if (data?.user) {
-          router.push("/");
-        }
-      })
-      .catch(() => {
-        // Not logged in, stay on login
-      });
     fetch("/api/auth/providers")
       .then((res) => res.json())
       .then((data) => setOauth(Object.keys(data)))
       .catch(() => {});
-  }, [router]);
+  }, []);
 
   const handleEmailPassword = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -50,17 +38,11 @@ export default function LoginPage() {
     setError("");
 
     try {
-      const result = await signIn("credentials", {
-        email,
-        password,
-        redirect: false,
-      });
-
-      if (result?.error) {
+      if (!(await signInWithPassword(email, password))) {
         // NextAuth hides the specific reason for security; show a friendly message
         setError("Invalid email or password. Please try again.");
       } else {
-        router.push("/");
+        window.location.assign(getCallbackUrl());
       }
     } catch {
       setError("An unexpected error occurred");
@@ -130,7 +112,7 @@ export default function LoginPage() {
 
             {oauth.includes("google") && (
             <Button
-              onClick={() => signIn("google", { callbackUrl: "/" })}
+              onClick={() => signIn("google", { callbackUrl: getCallbackUrl() })}
               className="w-full"
               variant="outline"
             >
@@ -157,7 +139,7 @@ export default function LoginPage() {
             )}
             {oauth.includes("github") && (
             <Button
-              onClick={() => signIn("github", { callbackUrl: "/" })}
+              onClick={() => signIn("github", { callbackUrl: getCallbackUrl() })}
               className="w-full mt-3"
               variant="outline"
             >
@@ -176,4 +158,11 @@ export default function LoginPage() {
       </div>
     </div>
   );
+}
+
+function getCallbackUrl() {
+  const requested = new URLSearchParams(window.location.search).get("callbackUrl");
+  return requested?.startsWith("/") && !requested.startsWith("//")
+    && !requested.includes("\\") && new URL(requested, window.location.origin).origin === window.location.origin
+    ? requested : "/";
 }

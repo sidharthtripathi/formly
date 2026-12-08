@@ -1,165 +1,59 @@
-# Formly — AI-Powered Form Builder
+# Formly
 
-An AI-powered form builder platform built with Next.js frontend, Express/Node.js API, PostgreSQL database, and MiniMax AI integration.
+Formly is an AI-assisted form builder. Start with a prompt, a template, or an empty draft. Edit fields and pages, apply conditional rules, publish a public or sign-in-only link, and view or export responses as CSV. Respondents can attach files up to 5 MB each. Form owners and collaborators can download submitted files.
 
-## Tech Stack
+The application runs in the Next.js workspace at `apps/web`. It uses PostgreSQL and the Prisma schema and migrations in that workspace. The Express workspace contains legacy integrations.
 
-| Layer | Technology |
-|-------|------------|
-| Frontend | Next.js 15 (App Router), shadcn/ui (pure defaults), TanStack Query, Zustand, Framer Motion |
-| Backend | Express (Node.js), Drizzle ORM, PostgreSQL |
-| Auth | NextAuth.js v5 with Google OAuth + Credentials |
-| AI | Grok, DeepSeek, OpenAI, Anthropic, Gemini, or OpenRouter (server key or your own key) |
-| Payments | Stripe |
-| Storage | Local filesystem or AWS S3 (toggle via env) |
+## Run locally
 
-## Project Structure
-
-```
-formly/
-├── apps/
-│   └── web/              # Next.js frontend
-├── packages/
-│   └── shared/           # Shared types and utilities
-├── server/               # Express API server (port 3001)
-│   └── src/
-│       ├── index.ts
-│       ├── routes/
-│       ├── middleware/
-│       └── db/
-├── docker-compose.yml
-└── turbo.json
-```
-
-## Prerequisites
-
-- [Node.js](https://nodejs.org) >= 18
-- [Docker](https://docker.com) (for PostgreSQL)
-
-## Setup
-
-### 1. Clone and install dependencies
-
-```bash
-npm install
-```
-
-### 2. Configure environment variables
-
-Copy the example env file:
+With Node.js 24 and Docker installed:
 
 ```bash
 cp .env.example .env
+openssl rand -base64 32
 ```
 
-Edit `.env` and fill in the required values:
-
-```env
-# App URL (required for auth callbacks)
-NEXT_PUBLIC_APP_URL=http://localhost:3000
-
-# Auth (NextAuth.js - generate a secret: openssl rand -base64 32)
-AUTH_SECRET=your-secret-here
-
-# Google OAuth (create at console.cloud.google.com)
-GOOGLE_CLIENT_ID=your-google-client-id
-GOOGLE_CLIENT_SECRET=your-google-client-secret
-
-# Database (PostgreSQL)
-DATABASE_URL=postgres://postgres:postgres@localhost:5432/formly
-
-# AI: set any one of these, or paste a key later in Settings → AI
-XAI_API_KEY=your-xai-key
-# DEEPSEEK_API_KEY=
-# OPENAI_API_KEY=
-# ANTHROPIC_API_KEY=
-# GEMINI_API_KEY=
-# OPENROUTER_API_KEY=
-
-# Stripe (optional — for payments)
-STRIPE_SECRET_KEY=sk_test_...
-STRIPE_WEBHOOK_SECRET=whsec_...
-
-# Storage (local or s3)
-STORAGE_MODE=local
-# For S3:
-# STORAGE_MODE=s3
-# AWS_ACCESS_KEY_ID=...
-# AWS_SECRET_ACCESS_KEY=...
-# AWS_REGION=us-east-1
-# S3_BUCKET_NAME=your-bucket
-```
-
-### 3. Start the app
+Set `AUTH_SECRET` in `.env` to the generated value, then run:
 
 ```bash
 docker compose up
 ```
 
-Open http://localhost:3000. Postgres is included. The app URL and the API URL are both that address.
+Open http://localhost:3000 and create an account with email and password. The development container installs the lockfile dependencies, generates the Prisma client, and applies migrations before starting the web application.
 
-### 4. Push database schema
-
-```bash
-npm run db:push
-```
-
-### 5. Run the development server
+To run Next.js directly against an existing local PostgreSQL database, set `DATABASE_URL` in `.env`, then run:
 
 ```bash
+npm ci
+npm run db:generate
+npm run db:migrate
 npm run dev
 ```
 
-This starts the Next.js app (`http://localhost:3000`). Forms, auth, and AI all live in that app. The old Express server is not required.
+For AI generation, configure a provider key in **Settings → AI** or set a server key in `.env`. Model settings can be overridden with the provider’s `*_MODEL` environment variable. The manual editor works without a provider. Anonymous single-response forms use a browser cookie. Sign-in-only forms enforce the limit per account.
 
-## Development
+Stripe subscriptions are optional. Configure `STRIPE_SECRET_KEY`, `STRIPE_PRO_PRICE_ID`, and `STRIPE_WEBHOOK_SECRET`. Register `/api/stripe/webhook` for Checkout completion and subscription create, update, and delete events. Payments collected by individual forms, email notifications, and custom outbound webhooks are legacy integration work.
 
-### Run API only (Express server on port 3001)
+## Test
+
+Run type checking and the production build:
+
 ```bash
-cd apps/server && npm run dev
-```
-
-### Run web only (Next.js on port 3000)
-```bash
-cd apps/web && npm run dev
-```
-
-### Build for production
-```bash
+npm run typecheck --workspace @formly/web
 npm run build
 ```
 
-### Database operations
+For the browser suite, use a disposable PostgreSQL database. Export its `DATABASE_URL` and a test-only `AUTH_SECRET`, apply migrations with `npm run db:migrate`, then run:
+
 ```bash
-npm run db:push      # Push schema (faster for development)
-npm run db:migrate   # Run migrations
-npm run db:studio    # Open Drizzle Studio
+npx playwright install chromium
+FORMLY_TEST_MANAGED_SERVER=1 npm run test:e2e --workspace @formly/web
 ```
 
-## Features
+Set `FORMLY_TEST_PRODUCTION=1` after building to test the standalone production process. The suite starts Formly on localhost port 13100 and a local AI fixture on port 13101. It uses the fixture to test generation, targeted edits, and invalid provider output without paid requests.
 
-- **AI Form Generation** — Describe a form in natural language, AI builds it
-- **30+ Field Types** — Text, selection, rating, matrix, file upload, payment, and more
-- **Conditional Logic** — Show/hide fields based on answers
-- **Multi-page Forms** — Page breaks and navigation
-- **Themes & Branding** — Custom colors, logo, CSS
-- **Analytics Dashboard** — Charts and conversational AI insights
-- **Marketplace** — Share and discover form templates
-- **Embed Codes** — Embed forms anywhere
-- **Webhooks** — Get notified on form submissions
-- **Stripe Payments** — Accept payments within forms
-- **Scheduling** — Open/close forms on a schedule
-- **Email Notifications** — Get emailed on new responses
+## Deploy
 
-## Routes
+Set the production `AUTH_URL`, `AUTH_SECRET`, `POSTGRES_PASSWORD`, and a `DATABASE_URL` pointing to the Compose database service `postgres`. Then run `docker compose -f docker-compose.prod.yml up --build -d`. The migration service must succeed before the web container starts. Put an HTTPS reverse proxy in front of its localhost port.
 
-| Path | Description |
-|------|-------------|
-| `/` | Dashboard / landing |
-| `/login` | Sign in with Google |
-| `/builder/[formId]` | Form builder (AI assist + manual) |
-| `/f/[slug]` | Public form filler |
-| `/forms/[formId]/responses` | View responses |
-| `/forms/[formId]/analytics` | Analytics dashboard |
-| `/marketplace` | Browse shared templates |
-| `/templates` | My saved templates |
+For an existing database created with `prisma db push`, use a backup to verify that its schema matches the initial migration. Once confirmed, run `npx prisma migrate resolve --applied 20261208000000_initial --schema apps/web/prisma/schema.prisma` against that database, then apply the remaining migrations with `npm run db:migrate`.

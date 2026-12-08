@@ -1,0 +1,45 @@
+name: Formly checks
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_PASSWORD: formly_test
+          POSTGRES_DB: formly_test
+        options: >-
+          --health-cmd "pg_isready -U postgres -d formly_test"
+          --health-interval 2s --health-timeout 5s --health-retries 15
+        ports:
+          - 5432:5432
+    env:
+      DATABASE_URL: postgresql://postgres:formly_test@localhost:5432/formly_test
+      AUTH_SECRET: ci-only-formly-test-secret
+      AUTH_URL: http://localhost:13100
+      NEXT_TELEMETRY_DISABLED: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npx prisma generate --schema apps/web/prisma/schema.prisma
+      - run: npx prisma migrate deploy --schema apps/web/prisma/schema.prisma
+      - run: npm run typecheck --workspace @formly/web
+      - run: npm run lint --workspace @formly/web
+      - run: npm run build --workspace @formly/web
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:e2e --workspace @formly/web
+        env:
+          FORMLY_TEST_MANAGED_SERVER: "1"
+          FORMLY_TEST_PRODUCTION: "1"

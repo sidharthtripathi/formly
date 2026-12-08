@@ -6,12 +6,9 @@ import { FieldList } from "./FieldList";
 import { PropertyPanel } from "./PropertyPanel";
 import { PageTabs } from "./PageTabs";
 
-interface ManualEditorProps {
-  formId: string;
-}
-
-export function ManualEditor({ formId }: ManualEditorProps) {
-  const { schema, selectedFieldId } = useFormStore();
+export function ManualEditor() {
+  const { schema, selectedFieldId, selectField } = useFormStore();
+  const [activePage, setActivePage] = useState(0);
 
   if (!schema) {
     return (
@@ -23,12 +20,14 @@ export function ManualEditor({ formId }: ManualEditorProps) {
     );
   }
 
+  const pageIndex = Math.min(activePage, schema.pages.length - 1);
+
   return (
     <div className="flex h-[calc(100vh-57px)]">
       {/* Field List - Left */}
       <div className="w-1/2 border-r flex flex-col bg-background">
-        <PageTabs />
-        <FieldList formId={formId} />
+        <PageTabs pageIndex={pageIndex} onSelect={(index) => { setActivePage(index); selectField(null); }} />
+        <FieldList pageIndex={pageIndex} />
       </div>
 
       {/* Property Panel - Right */}

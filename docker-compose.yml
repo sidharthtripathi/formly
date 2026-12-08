@@ -17,7 +17,7 @@ services:
       retries: 20
 
   web:
-    image: node:22-bookworm
+    image: node:24-bookworm
     working_dir: /app
     restart: unless-stopped
     depends_on:
@@ -30,8 +30,6 @@ services:
       AUTH_URL: http://localhost:3000
       AUTH_TRUST_HOST: "true"
       NEXT_PUBLIC_APP_URL: http://localhost:3000
-      NEXT_PUBLIC_API_URL: http://localhost:3000
-      API_URL: http://localhost:3000
     ports:
       - "3000:3000"
     volumes:

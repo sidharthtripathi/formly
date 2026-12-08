@@ -20,6 +20,7 @@ interface FormStore {
   builderMode: "ai" | "manual";
   streamedFields: FormField[]; // Fields received in real-time during streaming
 
+  loadSchema: (schema: FormSchema, mode: "ai" | "manual") => void;
   setSchema: (schema: FormSchema) => void;
   applyDelta: (delta: SchemaDelta) => void;
   selectField: (fieldId: string | null) => void;
@@ -50,6 +51,12 @@ export const useFormStore = create<FormStore>()(
     isGenerating: false,
     builderMode: "ai",
     streamedFields: [],
+
+    loadSchema: (schema, mode) =>
+      set({
+        schema, builderMode: mode, history: [], historyIndex: -1,
+        selectedFieldId: null, isGenerating: false, streamedFields: [],
+      }),
 
     setSchema: (schema) =>
       set((state) => {

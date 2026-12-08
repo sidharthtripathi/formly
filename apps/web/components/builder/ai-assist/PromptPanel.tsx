@@ -9,10 +9,8 @@ import { cn } from "@/lib/utils";
 import { Send, Square, Loader2, X, Bot, User } from "lucide-react";
 
 interface PromptPanelProps {
-  formId: string;
   initialMessage?: string | null;
   isLocked?: boolean;
-  onFirstPrompt?: (prompt: string) => void;
   generationError?: string | null;
 }
 
@@ -23,63 +21,26 @@ interface Message {
   timestamp: Date;
 }
 
-export function PromptPanel({ formId, initialMessage, isLocked = false, onFirstPrompt, generationError }: PromptPanelProps) {
-  const [messages, setMessages] = useState<Message[]>([]);
+export function PromptPanel({ initialMessage, isLocked = false, generationError }: PromptPanelProps) {
+  const [messages, setMessages] = useState<Message[]>(() => initialMessage
+    ? [{ id: "initial-message", role: "user", content: initialMessage, timestamp: new Date() }]
+    : []);
   const [input, setInput] = useState("");
-  const [taggedFields, setTaggedFields] = useState<string[]>([]);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const { schema, selectedFieldId, selectField } = useFormStore();
   const { data: credits } = useCreditStatus();
-  const { modify, stop, isGenerating, error } = useFormModification(formId);
+  const { modify, stop, isGenerating, error } = useFormModification();
 
   const canUseAI = !credits || credits.limit === -1 || credits.used < credits.limit;
-
-  // Add initial message when provided (during initial generation)
-  useEffect(() => {
-    if (initialMessage) {
-      setMessages((prev) => {
-        if (prev.length === 0) {
-          return [
-            {
-              id: "initial-message",
-              role: "user",
-              content: initialMessage,
-              timestamp: new Date(),
-            },
-          ];
-        }
-        return prev;
-      });
-    }
-  }, [initialMessage]);
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages]);
 
-  useEffect(() => {
-    if (selectedFieldId && !taggedFields.includes(selectedFieldId) && !isLocked) {
-      const field = schema?.fields.find((f) => f.id === selectedFieldId);
-      if (field) {
-        setInput((prev) => `${prev} @${field.label}`.trim());
-        setTaggedFields((prev) => [...prev, selectedFieldId]);
-      }
-    }
-  }, [selectedFieldId, schema, isLocked]);
+  const taggedFields = selectedFieldId ? [selectedFieldId] : [];
 
   const handleSend = () => {
     if (!input.trim() || isGenerating) return;
-
-    if (formId === "new" && onFirstPrompt) {
-      const text = input.trim();
-      setMessages((prev) => [
-        ...prev,
-        { id: crypto.randomUUID(), role: "user", content: text, timestamp: new Date() },
-      ]);
-      setInput("");
-      onFirstPrompt(text);
-      return;
-    }
 
     if (!schema) return;
 
@@ -93,7 +54,6 @@ export function PromptPanel({ formId, initialMessage, isLocked = false, onFirstP
 
     modify(input, schema, taggedFields.join(","));
     setInput("");
-    setTaggedFields([]);
     selectField(null);
   };
 
@@ -101,14 +61,6 @@ export function PromptPanel({ formId, initialMessage, isLocked = false, onFirstP
     if (e.key === "Enter" && !e.shiftKey) {
       e.preventDefault();
       handleSend();
-    }
-  };
-
-  const removeTaggedField = (fieldId: string) => {
-    setTaggedFields((prev) => prev.filter((id) => id !== fieldId));
-    const field = schema?.fields.find((f) => f.id === fieldId);
-    if (field) {
-      setInput((prev) => prev.replace(`@${field.label}`, "").trim());
     }
   };
 
@@ -184,7 +136,7 @@ export function PromptPanel({ formId, initialMessage, isLocked = false, onFirstP
               >
                 @{field.label}
                 <button
-                  onClick={() => removeTaggedField(fieldId)}
+                  onClick={() => selectField(null)}
                   className="hover:text-primary/70"
                 >
                   <X className="w-3 h-3" />

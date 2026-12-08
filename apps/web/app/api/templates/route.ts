@@ -1,3 +1,4 @@
+import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db-server";
 import { currentUser, json } from "@/lib/http";
 import { parseFormSchema } from "@/lib/forms/validate";
@@ -26,7 +27,7 @@ export async function POST(request: Request) {
       ownerId: user.id,
       title,
       description: typeof body?.description === "string" ? body.description : null,
-      schema: parsed.data,
+      schema: parsed.data as Prisma.InputJsonObject,
       isPublic: Boolean(body?.isPublic),
       sourceFormId: typeof body?.sourceFormId === "string" ? body.sourceFormId : null,
     },

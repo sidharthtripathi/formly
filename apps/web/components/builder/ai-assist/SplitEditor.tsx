@@ -7,21 +7,19 @@ import { useFormStore } from "@/stores/formStore";
 import { motion, AnimatePresence } from "framer-motion";
 
 interface SplitEditorProps {
-  formId: string;
   initialMessage?: string | null;
   isLocked?: boolean;
-  onFirstPrompt?: (prompt: string) => void;
   generationError?: string | null;
 }
 
-export function SplitEditor({ formId, initialMessage, isLocked = false, onFirstPrompt, generationError }: SplitEditorProps) {
+export function SplitEditor({ initialMessage, isLocked = false, generationError }: SplitEditorProps) {
   const { schema, selectedFieldId, selectField, isGenerating } = useFormStore();
 
   return (
     <div className="flex h-[calc(100vh-57px)]">
       {/* Left Panel - AI Chat */}
       <div className="w-2/5 border-r flex flex-col bg-background">
-        <PromptPanel formId={formId} initialMessage={initialMessage} isLocked={isLocked} onFirstPrompt={onFirstPrompt} generationError={generationError} />
+        <PromptPanel initialMessage={initialMessage} isLocked={isLocked} generationError={generationError} />
       </div>
 
       {/* Right Panel - Live Preview */}

@@ -30,6 +30,7 @@ export function FieldRenderer({
 
   const baseProps = {
     disabled,
+    "aria-label": label,
     placeholder,
     className: cn(
       "w-full",
@@ -98,7 +99,7 @@ export function FieldRenderer({
             {...baseProps}
             type="number"
             value={value as number || ""}
-            onChange={(e) => onChange?.(Number(e.target.value))}
+            onChange={(e) => onChange?.(e.target.value === "" ? undefined : Number(e.target.value))}
             min={validation?.min}
             max={validation?.max}
             step={validation?.max ? 1 : undefined}
@@ -479,7 +480,7 @@ export function FieldRenderer({
               type="file"
               id={`image-${field.id}`}
               className="hidden"
-              accept="image/*"
+              accept="image/jpeg,image/png,image/webp,image/gif"
               onChange={(e) => {
                 const file = e.target.files?.[0];
                 if (file) onChange?.(file);
@@ -491,11 +492,7 @@ export function FieldRenderer({
               className={cn("cursor-pointer block", disabled && "opacity-50 cursor-not-allowed")}
             >
               {value ? (
-                <img
-                  src={URL.createObjectURL(value as File)}
-                  alt="Preview"
-                  className="max-h-32 mx-auto rounded"
-                />
+                <span className="text-sm">{(value as File).name}</span>
               ) : (
                 <span className="text-sm text-muted-foreground">Click to upload image</span>
               )}

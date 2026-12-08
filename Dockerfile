@@ -1,30 +1,28 @@
-FROM node:20-alpine AS builder
+FROM node:24-bookworm-slim AS base
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates openssl && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
-COPY package.json package-lock.json* ./
+ENV NEXT_TELEMETRY_DISABLED=1
+
+FROM base AS dependencies
+COPY package.json package-lock.json ./
 COPY apps/web/package.json apps/web/
 COPY apps/server/package.json apps/server/
 COPY packages/shared/package.json packages/shared/
 RUN npm ci
+
+FROM dependencies AS migrate
+COPY apps/web/prisma apps/web/prisma
+CMD ["./node_modules/.bin/prisma", "migrate", "deploy", "--schema", "apps/web/prisma/schema.prisma"]
+
+FROM dependencies AS builder
 COPY . .
-RUN npm run build
+RUN ./node_modules/.bin/prisma generate --schema apps/web/prisma/schema.prisma
+RUN DATABASE_URL=postgresql://formly:formly@localhost:5432/formly npm run build --workspace @formly/web
 
-FROM node:20-alpine AS web
-WORKDIR /app
-COPY --from=builder /app/node_modules ./node_modules
-COPY --from=builder /app/apps/web/.next ./.next
-COPY --from=builder /app/apps/web/public ./public
-COPY --from=builder /app/apps/web/package.json ./package.json
-COPY --from=builder /app/packages ./packages
-ENV NODE_ENV=production
+FROM base AS web
+ENV NODE_ENV=production HOSTNAME=0.0.0.0 PORT=3000
+COPY --from=builder --chown=node:node /app/apps/web/.next/standalone ./
+COPY --from=builder --chown=node:node /app/apps/web/.next/static ./apps/web/.next/static
+USER node
 EXPOSE 3000
-CMD ["next", "start"]
-
-FROM node:20-alpine AS server
-WORKDIR /app
-COPY --from=builder /app/node_modules ./node_modules
-COPY --from=builder /app/apps/server/dist ./dist
-COPY --from=builder /app/apps/server/package.json ./package.json
-COPY --from=builder /app/packages ./packages
-ENV NODE_ENV=production
-EXPOSE 3001
-CMD ["node", "dist/index.js"]
+CMD ["node", "apps/web/server.js"]

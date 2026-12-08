@@ -88,14 +88,15 @@ export function useDeleteForm() {
 export function usePublishForm() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async (formId: string) => {
+    mutationFn: async ({ formId, ...options }: { formId: string; schema: FormSchema; slug?: string; isAnonymous: boolean; allowMultiple: boolean }) => {
       const data = await authedFetch<{ data: Form }>(`/api/forms/${formId}/publish`, {
         method: "POST",
+        body: JSON.stringify(options),
       });
       return data.data;
     },
-    onSuccess: (_, formId) => {
-      queryClient.invalidateQueries({ queryKey: ["forms", formId] });
+    onSuccess: (form, { formId }) => {
+      queryClient.setQueryData(["forms", formId], form);
       queryClient.invalidateQueries({ queryKey: ["forms"] });
     },
   });

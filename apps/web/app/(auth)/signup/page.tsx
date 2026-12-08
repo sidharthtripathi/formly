@@ -4,6 +4,7 @@ import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { signIn } from "next-auth/react";
+import { signInWithPassword } from "../actions";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -80,14 +81,8 @@ export default function SignupPage() {
       }
 
       // Sign in after successful signup
-      const signinRes = await signIn("credentials", {
-        email,
-        password,
-        redirect: false,
-      });
-
-      if (signinRes?.error) {
-        setError("Account created but failed to sign in. Please try logging in.");
+      if (!(await signInWithPassword(email, password))) {
+        router.replace("/login");
       } else {
         router.push("/");
       }

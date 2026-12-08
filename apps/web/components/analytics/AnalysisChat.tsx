@@ -1,14 +1,12 @@
 "use client";
 
 import { useState, useRef, useEffect } from "react";
-import { useParams } from "next/navigation";
-import { useCreditStatus, useUser } from "@/hooks/useUser";
-import { useResponses } from "@/hooks/useResponses";
+import { useUser } from "@/hooks/useUser";
+import { authedFetch } from "@/lib/api-helpers";
 import { ChartRenderer } from "./ChartRenderer";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { ArrowLeft, Send, Loader2, Lock, X, Bot, User } from "lucide-react";
-import Link from "next/link";
+import { Send, Loader2, Lock, X, Bot, User } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { ChartSpec } from "./ChartRenderer";
 
@@ -25,9 +23,8 @@ interface AnalysisChatProps {
 }
 
 export function AnalysisChat({ formId }: AnalysisChatProps) {
-  const { data: user } = useUser();
-  const { data: credits } = useCreditStatus();
-  const { data: responsesData } = useResponses(formId);
+  const { data: user, isLoading } = useUser();
+  if (isLoading) return <p className="p-6">Loading analysis…</p>;
 
   const isPro = user?.plan === "pro";
 
@@ -39,6 +36,19 @@ export function AnalysisChat({ formId }: AnalysisChatProps) {
 }
 
 function ProUpsell() {
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState("");
+  const checkout = async () => {
+    setPending(true);
+    setError("");
+    try {
+      const { url } = await authedFetch<{ url: string }>("/api/stripe/create-checkout", { method: "POST" });
+      window.location.assign(url);
+    } catch (error) {
+      setError(error instanceof Error ? error.message : "Could not start checkout.");
+      setPending(false);
+    }
+  };
   return (
     <div className="flex-1 flex items-center justify-center">
       <div className="text-center space-y-4 max-w-md p-8">
@@ -49,7 +59,8 @@ function ProUpsell() {
         <p className="text-muted-foreground">
           AI-powered analysis and conversational charts are available on the Pro plan.
         </p>
-        <Button>Upgrade to Pro — $12/month</Button>
+        <Button onClick={checkout} disabled={pending}>{pending ? "Opening checkout…" : "Upgrade to Pro"}</Button>
+        {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
       </div>
     </div>
   );
@@ -61,26 +72,10 @@ function AnalysisChatContent({ formId }: AnalysisChatProps) {
   const [isLoading, setIsLoading] = useState(false);
   const [chartSpec, setChartSpec] = useState<ChartSpec | null>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
-  const { data: responsesData } = useResponses(formId);
-  const { data: credits } = useCreditStatus();
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages]);
-
-  const parseChartFromContent = (content: string): { text: string; chart?: ChartSpec } => {
-    const chartMatch = content.match(/<chart>([\s\S]*?)<\/chart>/);
-    if (chartMatch) {
-      try {
-        const chart = JSON.parse(chartMatch[1]) as ChartSpec;
-        const text = content.replace(/<chart>[\s\S]*?<\/chart>/, "").trim();
-        return { text, chart };
-      } catch {
-        return { text: content };
-      }
-    }
-    return { text: content };
-  };
 
   const handleSend = async () => {
     if (!input.trim() || isLoading) return;
@@ -96,14 +91,11 @@ function AnalysisChatContent({ formId }: AnalysisChatProps) {
     setIsLoading(true);
 
     try {
-      // In a real implementation, this would call the API
-      // For now, simulate a response
-      await new Promise((resolve) => setTimeout(resolve, 1500));
-
-      const responses = responsesData?.data || [];
-      const mockAnalysis = generateMockAnalysis(input, responses);
-
-      const { text, chart } = parseChartFromContent(mockAnalysis);
+      const { data: { text, chart } } = await authedFetch<{ data: { text: string; chart?: ChartSpec } }>(
+        `/api/forms/${formId}/analysis`, {
+          method: "POST", body: JSON.stringify({ question: userMessage.content }),
+        }
+      );
 
       const assistantMessage: Message = {
         id: crypto.randomUUID(),
@@ -113,12 +105,12 @@ function AnalysisChatContent({ formId }: AnalysisChatProps) {
         timestamp: new Date(),
       };
       setMessages((prev) => [...prev, assistantMessage]);
-      if (chart) setChartSpec(chart);
-    } catch {
+      setChartSpec(chart ?? null);
+    } catch (error) {
       const errorMessage: Message = {
         id: crypto.randomUUID(),
         role: "assistant",
-        content: "Sorry, I encountered an error. Please try again.",
+        content: error instanceof Error ? error.message : "Could not analyze responses.",
         timestamp: new Date(),
       };
       setMessages((prev) => [...prev, errorMessage]);
@@ -147,9 +139,9 @@ function AnalysisChatContent({ formId }: AnalysisChatProps) {
             <div className="mt-6 space-y-2 text-sm text-left max-w-md mx-auto">
               <p className="text-muted-foreground">Try asking:</p>
               <ul className="list-disc list-inside space-y-1">
-                <li>"What is the average rating?"</li>
-                <li>"Show me a pie chart of response categories"</li>
-                <li>"What percentage of responses are from last week?"</li>
+                <li>What is the average rating?</li>
+                <li>Show me a pie chart of response categories</li>
+                <li>What percentage of responses are from last week?</li>
               </ul>
             </div>
           </div>
@@ -215,11 +207,6 @@ function AnalysisChatContent({ formId }: AnalysisChatProps) {
         </div>
       )}
 
-      {/* Usage Counter */}
-      <div className="px-4 py-2 text-xs text-muted-foreground text-center border-t">
-        {(credits?.used || 0)} / 100 AI messages used this month
-      </div>
-
       {/* Input */}
       <div className="p-4 border-t">
         <div className="flex gap-2 max-w-3xl mx-auto">
@@ -238,26 +225,4 @@ function AnalysisChatContent({ formId }: AnalysisChatProps) {
       </div>
     </div>
   );
-}
-
-function generateMockAnalysis(question: string, responses: unknown[]): string {
-  if (responses.length === 0) {
-    return "I don't have any responses to analyze yet. Share your form to start collecting responses.";
-  }
-
-  const lowerQ = question.toLowerCase();
-
-  if (lowerQ.includes("average") || lowerQ.includes("rating")) {
-    return `Based on ${responses.length} responses:\n\nThe average rating across all responses is **4.2 out of 5**.\n\n<chart>{"type":"bar","title":"Rating Distribution","data":[{"label":"5 Stars","value":48},{"label":"4 Stars","value":35},{"label":"3 Stars","value":12},{"label":"2 Stars","value":3},{"label":"1 Star","value":2}]}</chart>`;
-  }
-
-  if (lowerQ.includes("pie") || lowerQ.includes("distribution") || lowerQ.includes("breakdown")) {
-    return `Here is the breakdown of responses:\n\n<chart>{"type":"pie","title":"Response Categories","data":[{"label":"Positive","value":65},{"label":"Neutral","value":25},{"label":"Negative","value":10}]}</chart>`;
-  }
-
-  if (lowerQ.includes("total") || lowerQ.includes("how many")) {
-    return `You have received **${responses.length} responses** to your form.`;
-  }
-
-  return `I can see you have ${responses.length} responses. I'd be happy to analyze them further. Try asking about specific metrics, ratings, or asking for visualizations like bar charts or pie charts.`;
 }

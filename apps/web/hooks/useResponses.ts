@@ -1,11 +1,12 @@
 import { useQuery, useMutation, useQueryClient, useInfiniteQuery } from "@tanstack/react-query";
+import type { FormResponse } from "@formly/shared/types/api";
 import { authedFetch } from "@/lib/api-helpers";
 
 export function useResponses(formId: string, page = 1) {
   return useQuery({
     queryKey: ["responses", formId, { page }],
     queryFn: async () => {
-      const data = await authedFetch<{ data: unknown[]; page: number; limit: number }>(`/api/forms/${formId}/responses?page=${page}`);
+      const data = await authedFetch<{ data: FormResponse[]; page: number; limit: number; total: number }>(`/api/forms/${formId}/responses?page=${page}`);
       return data;
     },
     enabled: !!formId,
@@ -17,12 +18,11 @@ export function useInfiniteResponses(formId: string) {
   return useInfiniteQuery({
     queryKey: ["responses", formId],
     queryFn: async ({ pageParam = 1 }) => {
-      const data = await authedFetch<{ data: unknown[]; page: number; limit: number }>(`/api/forms/${formId}/responses?page=${pageParam}`);
+      const data = await authedFetch<{ data: FormResponse[]; page: number; limit: number; total: number }>(`/api/forms/${formId}/responses?page=${pageParam}`);
       return data;
     },
     getNextPageParam: (lastPage) => {
-      if ((lastPage as any).data?.length < 20) return undefined;
-      return ((lastPage as any).page || 1) + 1;
+      return lastPage.page * lastPage.limit < lastPage.total ? lastPage.page + 1 : undefined;
     },
     initialPageParam: 1,
     enabled: !!formId,
@@ -34,12 +34,23 @@ export function useSubmitResponse() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async ({ formId, answers, metadata }: { formId: string; answers: Record<string, unknown>; metadata?: Record<string, unknown> }) => {
-      // Submit response is public - no auth needed
+      const plainAnswers: Record<string, unknown> = {};
+      const multipart = new FormData();
+      let hasFiles = false;
+      for (const [fieldId, value] of Object.entries(answers)) {
+        if (value instanceof File) {
+          multipart.append(`attachment:${fieldId}`, value);
+          hasFiles = true;
+        } else {
+          Object.defineProperty(plainAnswers, fieldId, { value, enumerable: true });
+        }
+      }
+      multipart.set("answers", JSON.stringify(plainAnswers));
       const res = await fetch(`/api/forms/${formId}/responses`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: hasFiles ? undefined : { "Content-Type": "application/json" },
         credentials: "include",
-        body: JSON.stringify({ answers, metadata }),
+        body: hasFiles ? multipart : JSON.stringify({ answers: plainAnswers, metadata }),
       });
       if (!res.ok) {
         const error = await res.json().catch(() => ({ error: "Failed to submit response" }));
@@ -57,8 +68,6 @@ export function useSubmitResponse() {
 export function useExportResponses() {
   return useMutation({
     mutationFn: async (formId: string) => {
-      // Call proxy route directly - browser sends NextAuth cookie to Next.js same-origin
-      // Proxy extracts user ID and forwards to Express
       const response = await fetch(`/api/forms/${formId}/responses/export`, {
         credentials: "include",
       });

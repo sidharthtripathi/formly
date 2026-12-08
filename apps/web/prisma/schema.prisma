@@ -102,8 +102,21 @@ model Response {
   metadata     Json?
   submittedAt  DateTime @default(now())
 
+  attachments ResponseAttachment[]
+
   form       Form  @relation(fields: [formId], references: [id], onDelete: Cascade)
   respondent User? @relation(fields: [respondentId], references: [id], onDelete: SetNull)
+}
+
+model ResponseAttachment {
+  id         String @id
+  responseId String
+  name       String
+  content    Bytes
+
+  response Response @relation(fields: [responseId], references: [id], onDelete: Cascade)
+
+  @@index([responseId])
 }
 
 model Template {

@@ -5,8 +5,9 @@ import { loadFormAccess } from "@/lib/forms/access";
 type Ctx = { params: Promise<{ id: string }> };
 
 function escapeCSV(cell: unknown) {
-  const str = String(cell ?? "");
-  if (str.includes(",") || str.includes('"') || str.includes("\n")) {
+  const value = typeof cell === "object" && cell !== null ? JSON.stringify(cell) : String(cell ?? "");
+  const str = /^[\s]*[=+@-]|^[\t\r\n]/.test(value) ? `'${value}` : value;
+  if (str.includes(",") || str.includes('"') || /[\r\n]/.test(str)) {
     return `"${str.replace(/"/g, '""')}"`;
   }
   return str;

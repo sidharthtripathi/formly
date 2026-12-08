@@ -3,33 +3,23 @@ import { prisma } from "@/lib/db-server";
 const FREE_LIMIT = 20;
 
 export async function consumePlatformCredit(userId: string) {
-  const user = await prisma.user.findUnique({ where: { id: userId } });
-  if (!user) return { allowed: false as const, error: "User not found" };
-  if (user.plan === "pro") {
-    return { allowed: true as const, used: user.aiCreditsUsed, limit: -1 };
-  }
+  return prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT id FROM "User" WHERE id = ${userId} FOR UPDATE`;
+    const user = await tx.user.findUnique({ where: { id: userId } });
+    if (!user) return { allowed: false as const, error: "User not found" };
+    if (user.plan === "pro") return { allowed: true as const, used: user.aiCreditsUsed, limit: -1 };
 
-  const now = new Date();
-  let used = user.aiCreditsUsed;
-  let resetsAt = user.aiCreditsResetAt;
-  if (now >= resetsAt) {
-    used = 0;
-    resetsAt = new Date(now.getFullYear(), now.getMonth() + 1, 1);
-  }
-  if (used >= FREE_LIMIT) {
-    return {
-      allowed: false as const,
-      error: "AI credits for the server key are used up. Add your own provider key in Settings → AI, or wait until the monthly reset.",
-      used,
-      limit: FREE_LIMIT,
-    };
-  }
+    const now = new Date();
+    const expired = now >= user.aiCreditsResetAt;
+    const used = expired ? 0 : user.aiCreditsUsed;
+    const resetsAt = expired ? new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1)) : user.aiCreditsResetAt;
+    if (used >= FREE_LIMIT) {
+      return { allowed: false as const, error: "AI credits are used up. Add your own provider key in Settings → AI, or wait for the monthly reset.", used, limit: FREE_LIMIT };
+    }
 
-  await prisma.user.update({
-    where: { id: userId },
-    data: { aiCreditsUsed: used + 1, aiCreditsResetAt: resetsAt },
+    await tx.user.update({ where: { id: userId }, data: { aiCreditsUsed: used + 1, aiCreditsResetAt: resetsAt } });
+    return { allowed: true as const, used: used + 1, limit: FREE_LIMIT };
   });
-  return { allowed: true as const, used: used + 1, limit: FREE_LIMIT };
 }
 
 export async function creditStatus(userId: string, usingOwnKey: boolean) {
@@ -41,11 +31,7 @@ export async function creditStatus(userId: string, usingOwnKey: boolean) {
 
   const now = new Date();
   if (now >= user.aiCreditsResetAt) {
-    const resetsAt = new Date(now.getFullYear(), now.getMonth() + 1, 1);
-    await prisma.user.update({
-      where: { id: userId },
-      data: { aiCreditsUsed: 0, aiCreditsResetAt: resetsAt },
-    });
+    const resetsAt = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1));
     return { used: 0, limit: FREE_LIMIT, resetsAt };
   }
 

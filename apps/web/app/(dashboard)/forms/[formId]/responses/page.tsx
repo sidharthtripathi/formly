@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import type { FormResponse } from "@formly/shared/types/api";
 import { useParams } from "next/navigation";
 import { useResponses, useExportResponses } from "@/hooks/useResponses";
 import { useForm } from "@/hooks/useForms";
@@ -8,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { motion, AnimatePresence } from "framer-motion";
-import { ArrowLeft, Download, ChevronLeft, ChevronRight, Search, Calendar, X, MessageSquare, Star } from "lucide-react";
+import { ArrowLeft, Download, ChevronLeft, ChevronRight, Search, X, MessageSquare, Star } from "lucide-react";
 import Link from "next/link";
 import { cn } from "@/lib/utils";
 
@@ -17,15 +18,18 @@ export default function ResponsesPage() {
   const formId = params.formId as string;
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState("");
-  const [selectedResponse, setSelectedResponse] = useState<Record<string, unknown> | null>(null);
+  const [selectedResponse, setSelectedResponse] = useState<FormResponse | null>(null);
 
   const formResult = useForm(formId);
-  const formData = (formResult.data as { title?: string; schema?: { fields?: unknown[] } } | undefined);
+  const formData = formResult.data;
   const { data: responsesData, isLoading } = useResponses(formId, page);
   const exportResponses = useExportResponses();
 
-  const responses = responsesData?.data || [];
-  const totalPages = Math.ceil((responsesData?.data?.length || 0) / 20) || 1;
+  const total = responsesData?.total ?? 0;
+  const totalPages = Math.max(1, Math.ceil(total / (responsesData?.limit ?? 20)));
+  const responses = (responsesData?.data ?? []).filter(({ answers }) =>
+    !search.trim() || Object.values(answers).some((answer) => formatAnswer(answer).toLowerCase().includes(search.toLowerCase().trim()))
+  );
 
   const schemaFields = formData?.schema?.fields || [];
 
@@ -53,7 +57,7 @@ export default function ResponsesPage() {
           <div>
             <h1 className="text-2xl font-bold">{formData?.title || "Responses"}</h1>
             <p className="text-sm text-muted-foreground">
-              {responses.length > 0 ? `${responses.length} responses` : "No responses yet"}
+              {total > 0 ? `${total} responses` : "No responses yet"}
             </p>
           </div>
         </div>
@@ -61,7 +65,7 @@ export default function ResponsesPage() {
         <Button
           variant="outline"
           onClick={() => exportResponses.mutate(formId)}
-          disabled={exportResponses.isPending || responses.length === 0}
+          disabled={exportResponses.isPending || total === 0}
         >
           <Download className="w-4 h-4 mr-2" />
           Export CSV
@@ -78,15 +82,13 @@ export default function ResponsesPage() {
         <div className="relative flex-1 max-w-sm">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
           <Input
-            placeholder="Search responses..."
+            placeholder="Search this page…"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             className="pl-10"
           />
         </div>
-        <Button variant="outline" size="icon">
-          <Calendar className="w-4 h-4" />
-        </Button>
+
       </motion.div>
 
       {/* Responses Table */}
@@ -114,7 +116,7 @@ export default function ResponsesPage() {
                     <tr className="border-b bg-muted/50">
                       <th className="px-4 py-3 text-left text-xs font-medium text-muted-foreground uppercase tracking-wider w-12">#</th>
                       <th className="px-4 py-3 text-left text-xs font-medium text-muted-foreground uppercase tracking-wider">Submitted</th>
-                      {schemaFields.slice(0, 4).map((field: any) => (
+                      {schemaFields.slice(0, 4).map((field) => (
                         <th key={field.id} className="px-4 py-3 text-left text-xs font-medium text-muted-foreground uppercase tracking-wider">
                           {field.label}
                         </th>
@@ -127,7 +129,7 @@ export default function ResponsesPage() {
                     </tr>
                   </thead>
                   <tbody className="divide-y">
-                    {responses.map((response: any, idx: number) => (
+                    {responses.map((response, idx: number) => (
                       <motion.tr
                         key={response.id}
                         initial={{ opacity: 0, x: -10 }}
@@ -142,23 +144,22 @@ export default function ResponsesPage() {
                         <td className="px-4 py-3 text-sm">
                           {new Date(response.submittedAt).toLocaleDateString()}
                         </td>
-                        {schemaFields.slice(0, 4).map((field: any) => {
+                        {schemaFields.slice(0, 4).map((field) => {
                           const answer = response.answers?.[field.id];
-                          let displayValue = answer;
-                          if (Array.isArray(answer)) displayValue = answer.join(", ");
+                          const displayValue = formatAnswer(answer);
                           if (field.type === "rating") {
                             return (
                               <td key={field.id} className="px-4 py-3 text-sm truncate max-w-[200px]">
                                 <div className="flex items-center gap-1">
                                   <Star className="w-4 h-4 text-primary fill-primary" />
-                                  <span>{answer || 0}</span>
+                                  <span>{displayValue}</span>
                                 </div>
                               </td>
                             );
                           }
                           return (
                             <td key={field.id} className="px-4 py-3 text-sm truncate max-w-[200px]">
-                              {displayValue ?? "-"}
+                              {displayValue}
                             </td>
                           );
                         })}
@@ -241,7 +242,7 @@ export default function ResponsesPage() {
                 <div className="text-sm text-muted-foreground">
                   Submitted {new Date(selectedResponse.submittedAt as string).toLocaleString()}
                 </div>
-                {schemaFields.map((field: any) => {
+                {schemaFields.map((field) => {
                   const answer = (selectedResponse.answers as Record<string, unknown>)?.[field.id];
                   return (
                     <div key={field.id} className="space-y-1">
@@ -249,7 +250,10 @@ export default function ResponsesPage() {
                         {field.label}
                       </label>
                       <div className="text-sm">
-                        {Array.isArray(answer) ? (answer as unknown[]).join(", ") : (answer as string) ?? "-"}
+                        {(field.type === "file_upload" || field.type === "image_upload") &&
+                          typeof answer === "string" && /^\/api\/uploads\/[0-9a-f-]{36}$/.test(answer)
+                          ? <a className="underline" href={answer}>Download attachment</a>
+                          : formatAnswer(answer)}
                       </div>
                     </div>
                   );
@@ -261,4 +265,11 @@ export default function ResponsesPage() {
       </AnimatePresence>
     </motion.div>
   );
+}
+
+function formatAnswer(answer: unknown): string {
+  if (answer == null) return "–";
+  if (Array.isArray(answer)) return answer.map(formatAnswer).join(", ");
+  if (typeof answer === "object") return JSON.stringify(answer);
+  return String(answer);
 }
