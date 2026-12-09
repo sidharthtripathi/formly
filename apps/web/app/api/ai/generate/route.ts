@@ -13,7 +13,7 @@ export async function POST(request: Request) {
     const ai = await authorizeAi();
     if (ai instanceof Response) return ai;
     const signal = AbortSignal.any([request.signal, AbortSignal.timeout(60000)]);
-    return json({ data: await generateForm(ai, parsed.data.prompt, signal) });
+    return json({ data: await generateForm(parsed.data.prompt, signal) });
   } catch (error) {
     return aiFailure(error);
   }

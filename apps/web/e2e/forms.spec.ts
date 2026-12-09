@@ -226,7 +226,7 @@ test("analysis authorizes access and calculates real response counts", async ({ 
       data: { question: "FORM_TEST_COUNT" },
     });
     expect((await analyze()).status()).toBe(403);
-    await prisma.user.update({ where: { id: user.id }, data: { plan: "pro" } });
+    await prisma.user.update({ where: { id: user.id }, data: { plan: "PRO" } });
     const result = await analyze();
     const body = await result.json();
     expect(result.status(), JSON.stringify(body)).toBe(200);

@@ -1,21 +1,17 @@
 "use client";
 
-import { AnalysisChat } from "@/components/analytics/AnalysisChat";
+import { AnalyticsWorkspace } from "@/components/analytics/AnalyticsWorkspace";
 import { motion } from "framer-motion";
 import { ArrowLeft, Sparkles } from "lucide-react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useForm } from "@/hooks/useForms";
-
-interface FormData {
-  title?: string;
-  [key: string]: unknown;
-}
+import type { Form } from "@formly/shared/types/api";
 
 export default function AnalyticsPage() {
   const params = useParams();
   const formId = params.formId as string;
-  const { data: form } = useForm(formId) as { data?: FormData };
+  const { data: form } = useForm(formId) as { data?: Form };
 
   return (
     <motion.div
@@ -40,14 +36,17 @@ export default function AnalyticsPage() {
         <div className="flex items-center gap-2">
           <Sparkles className="w-4 h-4 text-primary" />
           <div>
-            <h1 className="font-semibold">AI Analysis</h1>
+            <h1 className="font-semibold">Results & Insights</h1>
             <p className="text-sm text-muted-foreground">{form?.title}</p>
           </div>
         </div>
       </motion.div>
 
-      {/* Chat */}
-      <AnalysisChat formId={formId} />
+      <AnalyticsWorkspace
+        formId={formId}
+        formTitle={form?.title}
+        domainProfile={form?.domainProfile}
+      />
     </motion.div>
   );
 }

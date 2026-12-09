@@ -9,7 +9,7 @@ import { slugify } from "@formly/shared/utils";
 
 const publishOptions = z.object({
   slug: z.string().trim().toLowerCase().min(1).max(100).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).optional(),
-  isAnonymous: z.boolean().optional(),
+  accessMode: z.enum(["ANONYMOUS", "EMAIL_OTP", "AUTHENTICATED"]).optional(),
   allowMultiple: z.boolean().optional(),
   schema: z.unknown().optional(),
 });
@@ -31,7 +31,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   }
   const parsed = publishOptions.safeParse(options);
   if (!parsed.success) return json({ error: "Use a link with letters, numbers, and hyphens" }, 400);
-  const { slug, isAnonymous, allowMultiple, schema } = parsed.data;
+  const { slug, accessMode, allowMultiple, schema } = parsed.data;
   const formSchema = parseFormSchema(schema ?? form.schema);
   if (!formSchema.success) return json({ error: "Invalid form schema" }, 400);
   const { opensAt, closesAt } = formSchema.data.settings ?? {};
@@ -51,7 +51,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
             allowMultipleSubmissions: allowMultiple ?? formSchema.data.settings?.allowMultipleSubmissions ?? true,
           },
         } as Prisma.InputJsonObject,
-        isAnonymous,
+        accessMode: accessMode ?? form.accessMode,
         isPublished: true,
         status: "published",
         publicSlug,

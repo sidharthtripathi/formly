@@ -26,7 +26,7 @@ export function AnalysisChat({ formId }: AnalysisChatProps) {
   const { data: user, isLoading } = useUser();
   if (isLoading) return <p className="p-6">Loading analysis…</p>;
 
-  const isPro = user?.plan === "pro";
+  const isPro = user?.plan === "PRO";
 
   if (!isPro) {
     return <ProUpsell />;

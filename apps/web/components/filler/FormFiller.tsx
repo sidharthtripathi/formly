@@ -1,11 +1,16 @@
 "use client";
 
+import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { PageRenderer } from "./PageRenderer";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { motion } from "framer-motion";
+import { MailCheck } from "lucide-react";
 import type { FormSchema } from "@formly/shared/types/form-schema";
+import type { FormAccessMode } from "@formly/shared/types/api";
 
 interface FormFillerProps {
   form: {
@@ -14,11 +19,20 @@ interface FormFillerProps {
     description?: string | null;
     schema: FormSchema;
     status: string;
+    publicSlug?: string | null;
+    accessMode?: FormAccessMode;
   };
 }
 
 export function FormFiller({ form }: FormFillerProps) {
   const router = useRouter();
+  const [email, setEmail] = useState("");
+  const [code, setCode] = useState("");
+  const [codeSent, setCodeSent] = useState(false);
+  const [otpToken, setOtpToken] = useState<string | undefined>(undefined);
+  const [verifiedEmail, setVerifiedEmail] = useState<string | null>(null);
+  const [otpError, setOtpError] = useState("");
+  const [otpLoading, setOtpLoading] = useState(false);
 
   if (form.status !== "published") {
     return (
@@ -47,6 +61,51 @@ export function FormFiller({ form }: FormFillerProps) {
     );
   }
 
+  const handleSendOtp = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!form.publicSlug) return;
+    setOtpError("");
+    setOtpLoading(true);
+    try {
+      const res = await fetch(`/api/f/${form.publicSlug}/otp/send`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(json.error || "Could not send verification code");
+      setCodeSent(true);
+    } catch (err) {
+      setOtpError(err instanceof Error ? err.message : "Could not send verification code");
+    } finally {
+      setOtpLoading(false);
+    }
+  };
+
+  const handleVerifyOtp = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!form.publicSlug) return;
+    setOtpError("");
+    setOtpLoading(true);
+    try {
+      const res = await fetch(`/api/f/${form.publicSlug}/otp/verify`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email, code }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(json.error || "Invalid verification code");
+      setOtpToken(json.data.otpVerificationToken);
+      setVerifiedEmail(json.data.email);
+    } catch (err) {
+      setOtpError(err instanceof Error ? err.message : "Verification failed");
+    } finally {
+      setOtpLoading(false);
+    }
+  };
+
+  const needsOtp = form.accessMode === "EMAIL_OTP" && !otpToken;
+
   return (
     <motion.div
       initial={{ opacity: 0, y: 20 }}
@@ -59,12 +118,90 @@ export function FormFiller({ form }: FormFillerProps) {
         {form.description && (
           <p className="text-muted-foreground">{form.description}</p>
         )}
+        {verifiedEmail && (
+          <p className="text-xs text-emerald-600 dark:text-emerald-400 mt-2 flex items-center gap-1.5">
+            <MailCheck className="w-3.5 h-3.5" />
+            Verified as {verifiedEmail}
+          </p>
+        )}
       </div>
 
-      <PageRenderer
-        schema={form.schema}
-        formId={form.id}
-      />
+      {needsOtp ? (
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-lg flex items-center gap-2">
+              <MailCheck className="w-5 h-5" />
+              Verify your email to continue
+            </CardTitle>
+            <CardDescription>
+              This form requires a 6-digit verification code sent to your email address.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            {!codeSent ? (
+              <form onSubmit={handleSendOtp} className="space-y-4">
+                <div className="space-y-2">
+                  <Label htmlFor="otp-email">Email address</Label>
+                  <Input
+                    id="otp-email"
+                    type="email"
+                    required
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder="you@example.com"
+                  />
+                </div>
+                {otpError && <p className="text-sm text-destructive">{otpError}</p>}
+                <Button type="submit" disabled={otpLoading}>
+                  {otpLoading ? "Sending code..." : "Send verification code"}
+                </Button>
+              </form>
+            ) : (
+              <form onSubmit={handleVerifyOtp} className="space-y-4">
+                <p className="text-sm text-muted-foreground">
+                  We sent a 6-digit code to <span className="font-medium text-foreground">{email}</span>.
+                </p>
+                <div className="space-y-2">
+                  <Label htmlFor="otp-code">6-digit code</Label>
+                  <Input
+                    id="otp-code"
+                    inputMode="numeric"
+                    pattern="\d{6}"
+                    maxLength={6}
+                    required
+                    value={code}
+                    onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                    placeholder="123456"
+                  />
+                </div>
+                {otpError && <p className="text-sm text-destructive">{otpError}</p>}
+                <div className="flex items-center gap-2">
+                  <Button type="submit" disabled={otpLoading || code.length !== 6}>
+                    {otpLoading ? "Verifying..." : "Verify & Continue"}
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    onClick={() => {
+                      setCodeSent(false);
+                      setCode("");
+                      setOtpError("");
+                    }}
+                  >
+                    Change email
+                  </Button>
+                </div>
+              </form>
+            )}
+          </CardContent>
+        </Card>
+      ) : (
+        <PageRenderer
+          schema={form.schema}
+          formId={form.id}
+          otpVerificationToken={otpToken}
+        />
+      )}
     </motion.div>
   );
 }

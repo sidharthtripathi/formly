@@ -1,13 +1,8 @@
 import { generateText, Output } from "ai";
-import { createOpenAI } from "@ai-sdk/openai";
-import { createAnthropic } from "@ai-sdk/anthropic";
-import { createGoogleGenerativeAI } from "@ai-sdk/google";
-import { createXai } from "@ai-sdk/xai";
-import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import type { FormSchema, FormField } from "@formly/shared/types/form-schema";
-import type { ResolvedAi } from "./resolve";
+import { FORM_AI_MAX_OUTPUT_TOKENS, withModelFallback } from "./router";
 
 const fieldTypes = [
   "short_text", "long_text", "email", "phone", "url", "number", "single_choice",
@@ -25,14 +20,14 @@ const field = z.object({
   options: z.array(z.string().trim().min(1).max(100)).max(30),
 });
 const condition = z.object({ sourceKey: z.string(), targetKey: z.string(), equals: z.string() });
-const draftOutput = z.object({
+export const draftOutput = z.object({
   title: z.string().trim().min(1).max(200),
   description: z.string().max(4000),
   pages: z.array(z.string().max(200)).min(1).max(20),
   fields: z.array(field).min(1).max(100),
   conditions: z.array(condition).max(100),
 });
-const editOutput = z.object({
+export const editOutput = z.object({
   title: z.string().trim().min(1).max(200).nullable(),
   description: z.string().max(4000).nullable(),
   addPages: z.array(z.string().max(200)).max(10),
@@ -43,26 +38,6 @@ const editOutput = z.object({
   removeFields: z.array(z.string()).max(40),
   conditions: z.array(condition).max(100),
 });
-
-export function formModel({ apiKey, model, provider }: ResolvedAi) {
-  switch (provider.id) {
-    case "openai":
-      return createOpenAI({ apiKey, baseURL: process.env.OPENAI_BASE_URL }).chat(model);
-    case "anthropic":
-      return createAnthropic({ apiKey })(model);
-    case "gemini":
-      return createGoogleGenerativeAI({ apiKey })(model);
-    case "grok":
-      return createXai({ apiKey })(model);
-    case "deepseek":
-    case "openrouter":
-      return createOpenAICompatible({
-        apiKey, name: provider.id, baseURL: provider.baseURL, supportsStructuredOutputs: true,
-      })(model);
-    default:
-      throw new Error("Unsupported AI provider");
-  }
-}
 
 function optionsFromLabels(labels: string[]) {
   return [...new Set(labels)].map((label) => ({ id: randomUUID(), label, value: label }));
@@ -98,12 +73,18 @@ function addFields(schema: FormSchema, entries: z.infer<typeof field>[], rules: 
   }
 }
 
-export async function generateForm(ai: ResolvedAi, prompt: string, signal: AbortSignal): Promise<FormSchema> {
-  const { output } = await generateText({
-    model: formModel(ai), output: Output.object({ schema: draftOutput }),
-    system: "Design a usable form for the request. Use distinct field keys, zero-based page indexes, and option labels only for choice fields. Conditions show a target field when the source equals the given answer. Use true or false strings for yes/no conditions.",
-    prompt, abortSignal: signal, maxRetries: 0, maxOutputTokens: 8000,
-  });
+export async function generateForm(prompt: string, signal: AbortSignal): Promise<FormSchema> {
+  const { output } = await withModelFallback((model) =>
+    generateText({
+      model,
+      output: Output.object({ schema: draftOutput }),
+      system: "Design a usable form for the request. Use distinct field keys, zero-based page indexes, and option labels only for choice fields. Conditions show a target field when the source equals the given answer. Use true or false strings for yes/no conditions.",
+      prompt,
+      abortSignal: signal,
+      maxRetries: 0,
+      maxOutputTokens: FORM_AI_MAX_OUTPUT_TOKENS,
+    })
+  );
   const schema: FormSchema = {
     id: randomUUID(), title: output.title, description: output.description, version: 1,
     pages: output.pages.map((title, index) => ({ id: randomUUID(), title, index })),
@@ -114,14 +95,11 @@ export async function generateForm(ai: ResolvedAi, prompt: string, signal: Abort
   return schema;
 }
 
-export async function editForm(ai: ResolvedAi, prompt: string, current: FormSchema, selected: string[], signal: AbortSignal) {
-  const { output } = await generateText({
-    model: formModel(ai), output: Output.object({ schema: editOutput }),
-    system: "Edit the form using only the requested changes. Use existing IDs for updates and removals. For new fields use unique keys and zero-based page indexes. Set unchanged title and description to null. Use empty lists for operations that aren't needed. Remove a field only when explicitly requested. Select conditions by field ID or by new field key.",
-    prompt: JSON.stringify({ request: prompt, selectedFieldIds: selected, current }),
-    abortSignal: signal, maxRetries: 0, maxOutputTokens: 8000,
-  });
-
+export function applyEditPatch(
+  current: FormSchema,
+  output: z.infer<typeof editOutput>,
+  selected: string[] = []
+): FormSchema {
   const schema = structuredClone(current);
   if (output.title !== null) schema.title = output.title;
   if (output.description !== null) schema.description = output.description;
@@ -149,4 +127,19 @@ export async function editForm(ai: ResolvedAi, prompt: string, current: FormSche
   ))) throw new Error("Invalid condition target");
   addFields(schema, output.addFields, output.conditions);
   return schema;
+}
+
+export async function editForm(prompt: string, current: FormSchema, selected: string[], signal: AbortSignal) {
+  const { output } = await withModelFallback((model) =>
+    generateText({
+      model,
+      output: Output.object({ schema: editOutput }),
+      system: "Edit the form using only the requested changes. Use existing IDs for updates and removals. For new fields use unique keys and zero-based page indexes. Set unchanged title and description to null. Use empty lists for operations that aren't needed. Remove a field only when explicitly requested. Select conditions by field ID or by new field key.",
+      prompt: JSON.stringify({ request: prompt, selectedFieldIds: selected, current }),
+      abortSignal: signal,
+      maxRetries: 0,
+      maxOutputTokens: FORM_AI_MAX_OUTPUT_TOKENS,
+    })
+  );
+  return applyEditPatch(current, output, selected);
 }

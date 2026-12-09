@@ -35,6 +35,6 @@ export async function syncSubscription(subscription: Stripe.Subscription) {
       update: data,
     });
     const paid = await tx.subscription.findFirst({ where: { userId: user.id, status: "active" }, select: { id: true } });
-    await tx.user.update({ where: { id: user.id }, data: { plan: paid ? "pro" : "free" } });
+    await tx.user.update({ where: { id: user.id }, data: { plan: paid ? "PRO" : "FREE" } });
   });
 }

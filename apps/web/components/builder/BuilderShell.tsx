@@ -5,14 +5,12 @@ import { useFormStore } from "@/stores/formStore";
 import { SplitEditor } from "./ai-assist/SplitEditor";
 import { ManualEditor } from "./manual/ManualEditor";
 import { ModeToggle } from "./ModeToggle";
-import { CreditsBanner } from "./CreditsBanner";
-import { CreditsCounter } from "./CreditsCounter";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { CollaboratorsEditor } from "./shared/CollaboratorsEditor";
 import { PublishModal } from "./shared/PublishModal";
 import { motion, AnimatePresence } from "framer-motion";
-import { Check, Loader2, Sparkles } from "lucide-react";
+import { Check, Loader2, Sparkles, Columns2, Rows2 } from "lucide-react";
 import { authedFetch } from "@/lib/api-helpers";
 import type { Form } from "@formly/shared/types/api";
 import type { FormSchema } from "@formly/shared/types/form-schema";
@@ -26,7 +24,7 @@ interface BuilderShellProps {
 }
 
 export function BuilderShell({ form, initialSchema, initialMessage, isLocked = false, generationError }: BuilderShellProps) {
-  const { schema, builderMode, setSchema } = useFormStore();
+  const { schema, builderMode, splitLayout, setSplitLayout, setSchema } = useFormStore();
   const [saveStatus, setSaveStatus] = useState<"idle" | "saving" | "saved">("idle");
   const [error, setError] = useState("");
   const [showPublishModal, setShowPublishModal] = useState(false);
@@ -118,7 +116,18 @@ export function BuilderShell({ form, initialSchema, initialMessage, isLocked = f
           </div>
 
           <div className="flex items-center gap-3">
-            <CreditsCounter />
+            {builderMode === "ai" && (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setSplitLayout(splitLayout === "side-by-side" ? "stacked" : "side-by-side")}
+                title={splitLayout === "side-by-side" ? "Switch to Stacked layout" : "Switch to Side-by-Side layout"}
+                className="gap-1.5"
+              >
+                {splitLayout === "side-by-side" ? <Rows2 className="w-3.5 h-3.5" /> : <Columns2 className="w-3.5 h-3.5" />}
+                <span className="hidden sm:inline">{splitLayout === "side-by-side" ? "Stacked" : "Side-by-Side"}</span>
+              </Button>
+            )}
             <ModeToggle />
             {form.role === "owner" && <CollaboratorsEditor formId={form.id} />}
             {published && <span className="text-sm text-primary">Published</span>}
@@ -131,8 +140,6 @@ export function BuilderShell({ form, initialSchema, initialMessage, isLocked = f
         </div>
       </motion.header>
 
-      {/* Credit Exhausted Banner */}
-      <CreditsBanner />
       {error && <p role="alert" className="px-4 py-2 text-sm text-destructive">{error}</p>}
 
       {/* Main Content */}

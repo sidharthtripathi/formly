@@ -44,21 +44,21 @@ model VerificationToken {
 }
 
 model User {
-  id               String   @id @default(cuid())
-  googleId         String?  @unique
-  email            String   @unique
-  name             String?
-  avatarUrl        String?
-  stripeCustomerId String?
-  plan             Plan     @default(free)
-  aiCreditsUsed    Int      @default(0)
-  aiCreditsResetAt DateTime @default(now())
-  passwordHash         String?
-  preferredAiProvider  String?
-  createdAt            DateTime @default(now())
-  updatedAt            DateTime @updatedAt
+  id                 String   @id @default(cuid())
+  googleId           String?  @unique
+  email              String   @unique
+  name               String?
+  avatarUrl          String?
+  stripeCustomerId   String?  @unique
+  plan               PlanTier @default(FREE)
+  monthlyAiSoftCap   Int      @default(500)
+  aiActionsThisMonth Int      @default(0)
+  aiUsageResetAt     DateTime @default(now())
+  passwordHash       String?
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
 
-  aiConnections        AiConnection[]
+  workspaces           WorkspaceMember[]
   accounts             Account[]
   sessions             Session[]
   forms                Form[]
@@ -72,21 +72,46 @@ model User {
   Webhook              Webhook[]
 }
 
+model Workspace {
+  id        String            @id @default(cuid())
+  name      String
+  slug      String            @unique
+  ownerId   String
+  members   WorkspaceMember[]
+  forms     Form[]
+  createdAt DateTime          @default(now())
+}
+
+model WorkspaceMember {
+  id          String    @id @default(cuid())
+  workspaceId String
+  userId      String
+  role        String    @default("EDITOR") // OWNER | EDITOR | VIEWER
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([workspaceId, userId])
+}
+
 model Form {
-  id          String   @id @default(cuid())
-  ownerId     String
-  title       String
-  description String?
-  schema      Json
-  isPublished Boolean  @default(false)
-  isAnonymous Boolean  @default(false)
-  publicSlug  String?  @unique
-  status      Status   @default(draft)
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  id            String         @id @default(cuid())
+  ownerId       String
+  workspaceId   String?
+  title         String
+  description   String?
+  schema        Json
+  domainProfile Json?
+  isPublished   Boolean        @default(false)
+  accessMode    FormAccessMode @default(ANONYMOUS)
+  publicSlug    String?        @unique
+  status        Status         @default(draft)
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
 
   owner                 User                   @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  workspace             Workspace?             @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   responses             Response[]
+  widgets               DashboardWidget[]
   collaborators         Collaborator[]         @relation("FormCollaborators")
   webhooks              Webhook[]
   analysisConversations AnalysisConversation[]
@@ -94,29 +119,66 @@ model Form {
   EmailNotification     EmailNotification[]
 }
 
+model EmailOtpChallenge {
+  id        String   @id @default(cuid())
+  formId    String
+  email     String
+  codeHash  String
+  attempts  Int      @default(0)
+  verified  Boolean  @default(false)
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  @@index([formId, email])
+}
+
 model Response {
-  id           String   @id @default(cuid())
-  formId       String
-  respondentId String?
-  answers      Json
-  metadata     Json?
-  submittedAt  DateTime @default(now())
+  id            String   @id @default(cuid())
+  formId        String
+  respondentId  String?
+  verifiedEmail String?
+  answers       Json
+  metadata      Json?
+  submittedAt   DateTime @default(now())
 
   attachments ResponseAttachment[]
 
   form       Form  @relation(fields: [formId], references: [id], onDelete: Cascade)
   respondent User? @relation(fields: [respondentId], references: [id], onDelete: SetNull)
+
+  @@index([formId, submittedAt])
 }
 
 model ResponseAttachment {
-  id         String @id
+  id         String @id @default(cuid())
   responseId String
-  name       String
-  content    Bytes
+  fieldId    String
+  storageKey String
+  fileName   String
+  mimeType   String
+  sizeBytes  Int
 
   response Response @relation(fields: [responseId], references: [id], onDelete: Cascade)
 
   @@index([responseId])
+}
+
+model DashboardWidget {
+  id                 String            @id @default(cuid())
+  formId             String
+  title              String
+  componentType      String            // MetricCard | BarChartCard | LineChartCard | PieChartCard | BreakdownTable
+  querySpec          Json
+  uiSpec             Json
+  refreshMode        WidgetRefreshMode @default(STATIC)
+  refreshIntervalSec Int?
+  cachedSnapshot     Json?
+  lastRefreshedAt    DateTime          @default(now())
+  position           Int               @default(0)
+
+  form Form @relation(fields: [formId], references: [id], onDelete: Cascade)
+
+  @@index([formId, position])
 }
 
 model Template {
@@ -215,20 +277,6 @@ model Collaborator {
   @@unique([formId, userId])
 }
 
-model AiConnection {
-  id        String   @id @default(cuid())
-  userId    String
-  provider  String
-  apiKeyEnc String
-  model     String?
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
-
-  @@unique([userId, provider])
-}
-
 model EmailNotification {
   id             String   @id @default(cuid())
   formId         String
@@ -240,9 +288,20 @@ model EmailNotification {
   form Form @relation(fields: [formId], references: [id], onDelete: Cascade)
 }
 
-enum Plan {
-  free
-  pro
+enum PlanTier {
+  FREE
+  PRO
+}
+
+enum FormAccessMode {
+  ANONYMOUS
+  EMAIL_OTP
+  AUTHENTICATED
+}
+
+enum WidgetRefreshMode {
+  STATIC
+  SCHEDULED
 }
 
 enum Status {

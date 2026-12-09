@@ -22,7 +22,7 @@ export async function POST(request: Request) {
     const ai = await authorizeAi();
     if (ai instanceof Response) return ai;
     const signal = AbortSignal.any([request.signal, AbortSignal.timeout(60000)]);
-    const updated = await editForm(ai, prompt, currentSchema as unknown as FormSchema, selectedFieldIds, signal);
+    const updated = await editForm(prompt, currentSchema as unknown as FormSchema, selectedFieldIds, signal);
     if (!formSchemaInput.safeParse(updated).success) return json({ error: "The resulting form is too large or invalid." }, 422);
     return json({ data: updated });
   } catch (error) {

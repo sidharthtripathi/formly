@@ -88,7 +88,7 @@ export function useDeleteForm() {
 export function usePublishForm() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async ({ formId, ...options }: { formId: string; schema: FormSchema; slug?: string; isAnonymous: boolean; allowMultiple: boolean }) => {
+    mutationFn: async ({ formId, ...options }: { formId: string; schema: FormSchema; slug?: string; accessMode: "ANONYMOUS" | "EMAIL_OTP" | "AUTHENTICATED"; allowMultiple: boolean }) => {
       const data = await authedFetch<{ data: Form }>(`/api/forms/${formId}/publish`, {
         method: "POST",
         body: JSON.stringify(options),

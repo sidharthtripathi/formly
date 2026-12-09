@@ -6,7 +6,6 @@ ENV NEXT_TELEMETRY_DISABLED=1
 FROM base AS dependencies
 COPY package.json package-lock.json ./
 COPY apps/web/package.json apps/web/
-COPY apps/server/package.json apps/server/
 COPY packages/shared/package.json packages/shared/
 RUN npm ci
 

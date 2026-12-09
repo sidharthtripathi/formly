@@ -4,8 +4,8 @@ import type { FormSchema } from "@formly/shared/types/form-schema";
 import { prisma } from "@/lib/db-server";
 import { currentUser, json } from "@/lib/http";
 import { loadFormAccess } from "@/lib/forms/access";
-import { formModel } from "@/lib/ai/forms";
-import { resolveAi } from "@/lib/ai/resolve";
+import { withModelFallback, ANALYTICS_AI_MAX_OUTPUT_TOKENS } from "@/lib/ai/router";
+import { checkProAiAccess } from "@/lib/ai/credits";
 import { aiFailure } from "@/lib/ai/request";
 
 const ask = z.object({ question: z.string().trim().min(1).max(2000) });
@@ -19,7 +19,7 @@ const queryPlan = z.object({
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
   const user = await currentUser();
   if (!user) return json({ error: "Sign in required" }, 401);
-  if (user.plan !== "pro") return json({ error: "AI analysis requires Formly Pro." }, 403);
+  if (user.plan !== "PRO") return json({ error: "AI analysis requires Formly Pro ($9/mo)." }, 403);
   const { id } = await params;
   const { form, role } = await loadFormAccess(user.id, id);
   if (!form || !role) return json({ error: "Form not found" }, 404);
@@ -30,14 +30,16 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     ["number", "yes_no", "rating", "nps", "likert_scale", "slider", "single_choice", "dropdown", "multiple_choice", "multi_select_dropdown"].includes(field.type)
   );
   try {
-    const ai = await resolveAi(user.id);
-    if ("error" in ai) return json({ error: ai.error }, 409);
-    const { output } = await generateText({
-      model: formModel(ai), output: Output.object({ schema: queryPlan }),
-      system: "Select an available calculation for a question about form responses. Use days for a rolling time window, null for all time. Count and trend do not need a field. Average needs a numeric field. Distribution needs a choice, yes/no or rating field. Use unsupported for questions you cannot answer. Do not compute or invent any numbers.",
-      prompt: JSON.stringify({ question: input.data.question, fields: fields.map(({ id, label, type }) => ({ id, label, type })) }),
-      abortSignal: AbortSignal.any([request.signal, AbortSignal.timeout(45000)]), maxRetries: 0,
-    });
+    const access = await checkProAiAccess(user.id);
+    if (!access.allowed) return json({ error: access.error }, access.status);
+    const { output } = await withModelFallback((model) =>
+      generateText({
+        model, output: Output.object({ schema: queryPlan }),
+        system: "Select an available calculation for a question about form responses. Use days for a rolling time window, null for all time. Count and trend do not need a field. Average needs a numeric field. Distribution needs a choice, yes/no or rating field. Use unsupported for questions you cannot answer. Do not compute or invent any numbers.",
+        prompt: JSON.stringify({ question: input.data.question, fields: fields.map(({ id, label, type }) => ({ id, label, type })) }),
+        abortSignal: AbortSignal.any([request.signal, AbortSignal.timeout(45000)]), maxRetries: 0, maxOutputTokens: ANALYTICS_AI_MAX_OUTPUT_TOKENS,
+      })
+    );
     if (output.metric === "unsupported") return json({ data: { text: "Ask about response counts, trends, numeric averages, or answer distributions." } });
     const where = {
       formId: id,

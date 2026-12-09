@@ -2,7 +2,7 @@
 
 import { useState, useRef, useEffect } from "react";
 import { useFormStore } from "@/stores/formStore";
-import { useCreditStatus } from "@/hooks/useUser";
+import { useUser } from "@/hooks/useUser";
 import { useFormModification } from "@/hooks/useAI";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -28,10 +28,10 @@ export function PromptPanel({ initialMessage, isLocked = false, generationError 
   const [input, setInput] = useState("");
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const { schema, selectedFieldId, selectField } = useFormStore();
-  const { data: credits } = useCreditStatus();
+  const { data: user } = useUser();
   const { modify, stop, isGenerating, error } = useFormModification();
 
-  const canUseAI = !credits || credits.limit === -1 || credits.used < credits.limit;
+  const canUseAI = user?.plan === "PRO";
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });

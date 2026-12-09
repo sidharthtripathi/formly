@@ -215,13 +215,6 @@ export function Sidebar() {
                   <Store className="w-4 h-4" />
                   Marketplace
                 </Link>
-                <Link
-                  href="/settings/ai"
-                  className="flex items-center gap-2 px-3 py-2 rounded-md text-sm hover:bg-muted transition-colors"
-                >
-                  <Sparkles className="w-4 h-4" />
-                  AI providers
-                </Link>
               </div>
             </div>
           </div>

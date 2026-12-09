@@ -33,24 +33,44 @@ export function useInfiniteResponses(formId: string) {
 export function useSubmitResponse() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async ({ formId, answers, metadata }: { formId: string; answers: Record<string, unknown>; metadata?: Record<string, unknown> }) => {
-      const plainAnswers: Record<string, unknown> = {};
-      const multipart = new FormData();
-      let hasFiles = false;
+    mutationFn: async ({
+      formId,
+      answers,
+      otpVerificationToken,
+      metadata,
+    }: {
+      formId: string;
+      answers: Record<string, unknown>;
+      otpVerificationToken?: string;
+      metadata?: Record<string, unknown>;
+    }) => {
+      const preparedAnswers: Record<string, unknown> = {};
       for (const [fieldId, value] of Object.entries(answers)) {
         if (value instanceof File) {
-          multipart.append(`attachment:${fieldId}`, value);
-          hasFiles = true;
+          const uploadForm = new FormData();
+          uploadForm.append("file", value);
+          uploadForm.append("fieldId", fieldId);
+          const uploadRes = await fetch(`/api/forms/${formId}/uploads`, {
+            method: "POST",
+            credentials: "include",
+            body: uploadForm,
+          });
+          if (!uploadRes.ok) {
+            const err = await uploadRes.json().catch(() => ({ error: "Failed to upload file" }));
+            throw new Error(err.error || `Upload failed (HTTP ${uploadRes.status})`);
+          }
+          const uploaded = await uploadRes.json();
+          Object.defineProperty(preparedAnswers, fieldId, { value: uploaded.data, enumerable: true });
         } else {
-          Object.defineProperty(plainAnswers, fieldId, { value, enumerable: true });
+          Object.defineProperty(preparedAnswers, fieldId, { value, enumerable: true });
         }
       }
-      multipart.set("answers", JSON.stringify(plainAnswers));
+
       const res = await fetch(`/api/forms/${formId}/responses`, {
         method: "POST",
-        headers: hasFiles ? undefined : { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json" },
         credentials: "include",
-        body: hasFiles ? multipart : JSON.stringify({ answers: plainAnswers, metadata }),
+        body: JSON.stringify({ answers: preparedAnswers, otpVerificationToken, metadata }),
       });
       if (!res.ok) {
         const error = await res.json().catch(() => ({ error: "Failed to submit response" }));

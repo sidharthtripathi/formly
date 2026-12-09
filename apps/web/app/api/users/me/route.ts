@@ -11,7 +11,6 @@ export async function GET() {
       image: user.avatarUrl,
       plan: user.plan,
       createdAt: user.createdAt,
-      preferredAiProvider: user.preferredAiProvider,
     },
   });
 }

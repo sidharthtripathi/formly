@@ -1,9 +1,11 @@
 "use client";
 
-import { SplitSquareHorizontal, Loader2 } from "lucide-react";
+import { Loader2, Check, Undo2 } from "lucide-react";
 import { PromptPanel } from "./PromptPanel";
 import { FormPreview } from "./FormPreview";
+import { Button } from "@/components/ui/button";
 import { useFormStore } from "@/stores/formStore";
+import { cn } from "@/lib/utils";
 import { motion, AnimatePresence } from "framer-motion";
 
 interface SplitEditorProps {
@@ -13,17 +15,51 @@ interface SplitEditorProps {
 }
 
 export function SplitEditor({ initialMessage, isLocked = false, generationError }: SplitEditorProps) {
-  const { schema, selectedFieldId, selectField, isGenerating } = useFormStore();
+  const {
+    schema,
+    selectedFieldId,
+    selectField,
+    isGenerating,
+    splitLayout,
+    pendingAiSnapshot,
+    keepAiEdit,
+    undoAiEdit,
+  } = useFormStore();
+
+  const isStacked = splitLayout === "stacked";
 
   return (
-    <div className="flex h-[calc(100vh-57px)]">
-      {/* Left Panel - AI Chat */}
-      <div className="w-2/5 border-r flex flex-col bg-background">
+    <div className={cn("flex h-[calc(100vh-57px)]", isStacked ? "flex-col" : "flex-row")}>
+      {/* Controls / AI Chat Panel */}
+      <div
+        className={cn(
+          "flex flex-col bg-background",
+          isStacked ? "h-2/5 border-b" : "w-2/5 border-r"
+        )}
+      >
         <PromptPanel initialMessage={initialMessage} isLocked={isLocked} generationError={generationError} />
       </div>
 
-      {/* Right Panel - Live Preview */}
+      {/* Live Preview */}
       <div className="flex-1 overflow-auto bg-muted/30 relative">
+        {pendingAiSnapshot && !isGenerating && (
+          <div className="sticky top-3 z-40 mx-auto max-w-md px-4">
+            <div className="flex items-center justify-between gap-3 rounded-lg border bg-background/95 px-3 py-2 shadow-md backdrop-blur">
+              <span className="text-xs font-medium text-foreground">AI changes applied</span>
+              <div className="flex items-center gap-1.5">
+                <Button size="sm" variant="default" className="h-7 text-xs gap-1" onClick={keepAiEdit}>
+                  <Check className="w-3 h-3" />
+                  Keep
+                </Button>
+                <Button size="sm" variant="outline" className="h-7 text-xs gap-1" onClick={undoAiEdit}>
+                  <Undo2 className="w-3 h-3" />
+                  Undo
+                </Button>
+              </div>
+            </div>
+          </div>
+        )}
+
         <FormPreview
           schema={schema}
           onFieldClick={(fieldId) => selectField(fieldId)}

@@ -18,10 +18,16 @@ interface FormStore {
   selectedFieldId: string | null;
   isGenerating: boolean;
   builderMode: "ai" | "manual";
+  splitLayout: "side-by-side" | "stacked";
+  pendingAiSnapshot: FormSchema | null;
   streamedFields: FormField[]; // Fields received in real-time during streaming
 
   loadSchema: (schema: FormSchema, mode: "ai" | "manual") => void;
   setSchema: (schema: FormSchema) => void;
+  applyAiSchema: (schema: FormSchema) => void;
+  keepAiEdit: () => void;
+  undoAiEdit: () => void;
+  setSplitLayout: (layout: "side-by-side" | "stacked") => void;
   applyDelta: (delta: SchemaDelta) => void;
   selectField: (fieldId: string | null) => void;
   setMode: (mode: "ai" | "manual") => void;
@@ -50,12 +56,44 @@ export const useFormStore = create<FormStore>()(
     selectedFieldId: null,
     isGenerating: false,
     builderMode: "ai",
+    splitLayout: "side-by-side",
+    pendingAiSnapshot: null,
     streamedFields: [],
 
     loadSchema: (schema, mode) =>
       set({
         schema, builderMode: mode, history: [], historyIndex: -1,
-        selectedFieldId: null, isGenerating: false, streamedFields: [],
+        selectedFieldId: null, isGenerating: false, pendingAiSnapshot: null, streamedFields: [],
+      }),
+
+    setSplitLayout: (layout) => set({ splitLayout: layout }),
+
+    applyAiSchema: (nextSchema) =>
+      set((state) => {
+        if (state.schema && !state.pendingAiSnapshot) {
+          state.pendingAiSnapshot = state.schema;
+        }
+        state.schema = nextSchema;
+        state.streamedFields = [];
+      }),
+
+    keepAiEdit: () =>
+      set((state) => {
+        if (state.pendingAiSnapshot) {
+          state.history = state.history.slice(0, state.historyIndex + 1);
+          state.history.push(state.pendingAiSnapshot);
+          if (state.history.length > 20) state.history.shift();
+          state.historyIndex = state.history.length - 1;
+          state.pendingAiSnapshot = null;
+        }
+      }),
+
+    undoAiEdit: () =>
+      set((state) => {
+        if (state.pendingAiSnapshot) {
+          state.schema = state.pendingAiSnapshot;
+          state.pendingAiSnapshot = null;
+        }
       }),
 
     setSchema: (schema) =>

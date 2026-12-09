@@ -1,82 +1,136 @@
 import { Prisma } from "@prisma/client";
 import { cookies } from "next/headers";
 import { auth } from "@/lib/auth";
-import type { FormSchema } from "@formly/shared/types/form-schema";
+import type { FormSchema, UploadedFileMeta } from "@formly/shared/types/form-schema";
 import { prisma } from "@/lib/db-server";
 import { currentUser, json } from "@/lib/http";
 import { loadFormAccess } from "@/lib/forms/access";
-import { attachmentId, attachmentTypes, readSubmission } from "@/lib/forms/attachments";
 import { formAvailability } from "@/lib/forms/public";
 import { validateAnswers } from "@/lib/forms/validate";
+import { verifyOtpVerificationToken } from "@/lib/otp";
 
 type Ctx = { params: Promise<{ id: string }> };
 
 export async function POST(request: Request, { params }: Ctx) {
   const { id } = await params;
-  const [body, session, cookieJar] = await Promise.all([readSubmission(request).catch(() => null), auth(), cookies()]);
-  if (!body) return json({ error: "This submission could not be read or exceeds 16 MB." }, 400);
+  const [rawBody, session, cookieJar] = await Promise.all([
+    request.json().catch(() => null),
+    auth(),
+    cookies(),
+  ]);
+
+  if (!rawBody || typeof rawBody !== "object" || Array.isArray(rawBody)) {
+    return json({ error: "Invalid submission payload." }, 400);
+  }
+
+  const body = rawBody as { answers?: unknown; otpVerificationToken?: unknown };
+
   const submitted = await prisma.$transaction(async (tx) => {
-    // Keep submissions and the form's publication settings consistent.
     await tx.$queryRaw`SELECT id FROM "Form" WHERE id = ${id} FOR UPDATE`;
-    const form = await tx.form.findUnique({ where: { id } });
+    const form = await tx.form.findUnique({
+      where: { id },
+      include: { owner: { select: { plan: true } } },
+    });
     if (!form?.isPublished || form.status !== "published") {
       return json({ error: "Form not found or not open" }, 404);
     }
 
-    const respondentId = form.isAnonymous ? null : session?.user?.id;
-    if (!form.isAnonymous && !respondentId) {
-      return json({ error: "Sign in required" }, 401);
+    let respondentId: string | null = null;
+    let verifiedEmail: string | null = null;
+
+    if (form.accessMode === "AUTHENTICATED") {
+      respondentId = session?.user?.id ?? null;
+      if (!respondentId) {
+        return json({ error: "Sign in required" }, 401);
+      }
+    } else if (form.accessMode === "EMAIL_OTP") {
+      const token = typeof body.otpVerificationToken === "string" ? body.otpVerificationToken : "";
+      const verified = token ? verifyOtpVerificationToken(token, id) : null;
+      if (!verified) {
+        return json({ error: "Email verification required before submitting" }, 401);
+      }
+      verifiedEmail = verified.email;
     }
+
     const schema = form.schema as unknown as FormSchema;
-    if (formAvailability(form, schema.settings) !== "published") return json({ error: "This form is not accepting responses." }, 409);
+    if (formAvailability(form, schema.settings) !== "published") {
+      return json({ error: "This form is not accepting responses." }, 409);
+    }
+
+    const maxFileSizeMb = form.owner.plan === "PRO" ? 25 : 5;
     const fields = schema.fields ?? [];
-    if (!body.answers || typeof body.answers !== "object" || Array.isArray(body.answers)) {
-      return json({ error: "Answers must be an object." }, 400);
+    const result = validateAnswers({ ...schema, fields }, body.answers, { maxFileSizeMb });
+    if ("error" in result) {
+      return json({ error: result.error }, 400);
     }
-    const answers = { ...body.answers } as Record<string, unknown>;
-    const attachments: Array<{ id: string; name: string; fieldId: string; file: File }> = [];
-    for (const field of fields.filter((entry) => attachmentTypes.has(entry.type))) {
-      delete answers[field.id];
-      const file = body.files.get(field.id);
-      if (!file) continue;
-      const id = attachmentId(field, file);
-      if (!id) return json({ error: `The file for ${field.label} is too large or has an unsupported format.` }, 400);
-      answers[field.id] = `/api/uploads/${id}`;
-      attachments.push({ id, fieldId: field.id, file, name: file.name.slice(0, 180) });
-    }
-    const result = validateAnswers({ ...schema, fields }, answers);
-    if ("error" in result) return json({ error: result.error }, 400);
 
     const cookieName = `formly_submitted_${id}`;
     const oneResponse = schema.settings?.allowMultipleSubmissions === false;
     if (oneResponse) {
-      const alreadySubmitted = respondentId
-        ? await tx.response.findFirst({ where: { formId: id, respondentId } })
-        : cookieJar.has(cookieName);
-      if (alreadySubmitted) return json({ error: "You already responded to this form" }, 409);
+      let alreadySubmitted = false;
+      if (respondentId) {
+        alreadySubmitted = Boolean(await tx.response.findFirst({ where: { formId: id, respondentId } }));
+      } else if (verifiedEmail) {
+        alreadySubmitted = Boolean(await tx.response.findFirst({ where: { formId: id, verifiedEmail } }));
+      } else {
+        alreadySubmitted = cookieJar.has(cookieName);
+      }
+      if (alreadySubmitted) {
+        return json({ error: "You already responded to this form" }, 409);
+      }
     }
 
-    const files = await Promise.all(attachments
-      .filter((item) => Object.hasOwn(result.answers, item.fieldId))
-      .map(async ({ id, name, file }) => ({ id, name, content: Buffer.from(await file.arrayBuffer()) })));
+    const attachmentFields = fields.filter(
+      (f) => f.type === "file_upload" || f.type === "image_upload"
+    );
+    const attachments: Array<{
+      fieldId: string;
+      storageKey: string;
+      fileName: string;
+      mimeType: string;
+      sizeBytes: number;
+    }> = [];
+
+    for (const field of attachmentFields) {
+      const val = result.answers[field.id] as UploadedFileMeta | undefined;
+      if (val && typeof val === "object" && typeof val.storageKey === "string") {
+        if (!val.storageKey.startsWith(`forms/${id}/`)) {
+          return json({ error: `Invalid upload key for ${field.label}` }, 400);
+        }
+        attachments.push({
+          fieldId: field.id,
+          storageKey: val.storageKey,
+          fileName: val.fileName,
+          mimeType: val.mimeType,
+          sizeBytes: val.sizeBytes,
+        });
+      }
+    }
+
     const response = await tx.response.create({
       data: {
         formId: id,
         answers: result.answers as Prisma.InputJsonObject,
-        respondentId: respondentId ?? null,
-        ...(files.length ? { attachments: { create: files } } : {}),
+        respondentId,
+        verifiedEmail,
+        ...(attachments.length ? { attachments: { create: attachments } } : {}),
       },
       select: { id: true, submittedAt: true },
     });
+
     const resultResponse = json({ data: response }, 201);
-    if (form.isAnonymous && oneResponse) {
+    if (form.accessMode === "ANONYMOUS" && oneResponse) {
       resultResponse.cookies.set(cookieName, "1", {
-        httpOnly: true, sameSite: "lax", secure: new URL(request.url).protocol === "https:",
-        path: `/api/forms/${id}/responses`, maxAge: 60 * 60 * 24 * 365,
+        httpOnly: true,
+        sameSite: "lax",
+        secure: new URL(request.url).protocol === "https:",
+        path: `/api/forms/${id}/responses`,
+        maxAge: 60 * 60 * 24 * 365,
       });
     }
     return resultResponse;
   });
+
   return submitted;
 }
 
@@ -93,6 +147,7 @@ export async function GET(request: Request, { params }: Ctx) {
   const [responses, total] = await prisma.$transaction([
     prisma.response.findMany({
       where: { formId: id },
+      include: { attachments: true },
       orderBy: [{ submittedAt: "desc" }, { id: "desc" }],
       take: limit,
       skip: (page - 1) * limit,

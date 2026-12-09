@@ -7,7 +7,8 @@ export type FieldType =
   | 'section_header' | 'statement' | 'page_break'
   | 'matrix' | 'slider' | 'address' | 'hidden_field' | 'calculated_field';
 
-export type Plan = 'free' | 'pro';
+export type Plan = 'FREE' | 'PRO';
+export type FormAccessMode = 'ANONYMOUS' | 'EMAIL_OTP' | 'AUTHENTICATED';
 export type FormStatus = 'draft' | 'published' | 'closed';
 export type SubscriptionStatus = 'active' | 'canceled' | 'past_due';
 
@@ -38,12 +39,18 @@ export interface User {
 export interface Form {
   id: string;
   ownerId: string;
+  workspaceId?: string;
   role?: "owner" | "admin" | "editor" | "viewer";
   title: string;
   description?: string;
   schema: import('./form-schema').FormSchema;
+  domainProfile?: {
+    domain: string;
+    entityLabel: string;
+    suggestedPrompts: string[];
+  } | null;
   isPublished: boolean;
-  isAnonymous: boolean;
+  accessMode: FormAccessMode;
   publicSlug?: string;
   status: FormStatus;
   createdAt: string;
@@ -54,6 +61,7 @@ export interface FormResponse {
   id: string;
   formId: string;
   respondentId?: string;
+  verifiedEmail?: string;
   answers: Record<string, unknown>;
   metadata?: {
     userAgent?: string;

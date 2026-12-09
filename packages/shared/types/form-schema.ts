@@ -58,6 +58,13 @@ export interface FormPage {
   description?: string;
 }
 
+export interface UploadedFileMeta {
+  storageKey: string;
+  fileName: string;
+  mimeType: string;
+  sizeBytes: number;
+}
+
 export interface FormSchema {
   id: string;
   title: string;

@@ -5,10 +5,10 @@ import { stripeClient, stripeReturnUrl } from "@/lib/stripe";
 export async function POST() {
   const user = await currentUser();
   if (!user) return json({ error: "Unauthorized" }, 401);
-  if (user.plan === "pro") return json({ error: "You already have a Pro subscription." }, 409);
+  if (user.plan === "PRO") return json({ error: "You already have a Pro subscription." }, 409);
   const stripe = stripeClient();
   const price = process.env.STRIPE_PRO_PRICE_ID;
-  const returnUrl = stripeReturnUrl("/settings/ai");
+  const returnUrl = stripeReturnUrl("/");
   if (!stripe || !price || !returnUrl || !process.env.STRIPE_WEBHOOK_SECRET) {
     return json({ error: "Formly billing is not configured." }, 503);
   }
@@ -25,7 +25,7 @@ export async function POST() {
       success_url: returnUrl, cancel_url: returnUrl, client_reference_id: user.id,
     });
     if (!session.url) return json({ error: "Checkout is temporarily unavailable." }, 502);
-    return json({ url: session.url });
+    return json({ data: { url: session.url }, url: session.url });
   } catch (error) {
     console.error("Formly checkout failed", error instanceof Error ? error.name : "Unknown error");
     return json({ error: "Checkout is temporarily unavailable." }, 502);

@@ -13,9 +13,10 @@ interface PageRendererProps {
   schema: FormSchema;
   formId: string;
   preview?: boolean;
+  otpVerificationToken?: string;
 }
 
-export function PageRenderer({ schema, formId, preview = false }: PageRendererProps) {
+export function PageRenderer({ schema, formId, preview = false, otpVerificationToken }: PageRendererProps) {
   const [currentPage, setCurrentPage] = useState(0);
   const [previousPages, setPreviousPages] = useState<number[]>([]);
   const [answers, setAnswers] = useState<Record<string, unknown>>({});
@@ -40,7 +41,7 @@ export function PageRenderer({ schema, formId, preview = false }: PageRendererPr
   const validatePage = () => {
     const nextErrors: Record<string, string> = {};
     for (const field of visibleFields.filter(isInputField)) {
-      const error = validateField(field, answers);
+      const error = validateField(field, answers, { allowBrowserFile: true });
       if (error) nextErrors[field.id] = error;
     }
     setErrors(nextErrors);
@@ -67,7 +68,7 @@ export function PageRenderer({ schema, formId, preview = false }: PageRendererPr
 
     setIsSubmitting(true);
     try {
-      if (!preview) await submitResponse.mutateAsync({ formId, answers });
+      if (!preview) await submitResponse.mutateAsync({ formId, answers, otpVerificationToken });
       setIsComplete(true);
       const destination = schema.settings?.redirectUrl;
       if (!preview && destination && /^https?:\/\//i.test(destination)) window.location.assign(destination);

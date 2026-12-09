@@ -23,10 +23,12 @@ export async function PATCH(request: Request, { params }: Ctx) {
   if (role === "viewer") return json({ error: "Forbidden" }, 403);
 
   const body = await request.json().catch(() => null);
-  const data: { title?: string; description?: string | null; schema?: object; status?: "draft" | "published" | "closed"; isAnonymous?: boolean } = {};
+  const data: { title?: string; description?: string | null; schema?: object; status?: "draft" | "published" | "closed"; accessMode?: "ANONYMOUS" | "EMAIL_OTP" | "AUTHENTICATED" } = {};
   if (typeof body?.title === "string" && body.title.trim()) data.title = body.title.trim();
   if (typeof body?.description === "string") data.description = body.description;
-  if (typeof body?.isAnonymous === "boolean" && (role === "owner" || role === "admin")) data.isAnonymous = body.isAnonymous;
+  if ((body?.accessMode === "ANONYMOUS" || body?.accessMode === "EMAIL_OTP" || body?.accessMode === "AUTHENTICATED") && (role === "owner" || role === "admin")) {
+    data.accessMode = body.accessMode;
+  }
   if (body?.status === "draft" || body?.status === "published" || body?.status === "closed") {
     if (role !== "owner" && role !== "admin") return json({ error: "Forbidden" }, 403);
     data.status = body.status;

@@ -15,10 +15,10 @@ import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
 import { usePublishForm, useUpdateForm } from "@/hooks/useForms";
 import type { FormSchema } from "@formly/shared/types/form-schema";
-import type { Form } from "@formly/shared/types/api";
+import type { Form, FormAccessMode } from "@formly/shared/types/api";
 import { slugify } from "@formly/shared/utils";
 import { motion } from "framer-motion";
-import { Copy, RefreshCw, Check, Globe, Lock } from "lucide-react";
+import { Copy, RefreshCw, Check, Globe, Lock, MailCheck } from "lucide-react";
 
 interface PublishModalProps {
   form: Form;
@@ -34,7 +34,7 @@ export function PublishModal({ form, schema, open, onClose, onPublished }: Publi
   const [opensAt, setOpensAt] = useState(() => localDateTime(schema.settings.opensAt));
   const [closesAt, setClosesAt] = useState(() => localDateTime(schema.settings.closesAt));
   const [status, setStatus] = useState(form.status);
-  const [isAnonymous, setIsAnonymous] = useState(form.isAnonymous ?? false);
+  const [accessMode, setAccessMode] = useState<FormAccessMode>(form.accessMode ?? "ANONYMOUS");
   const [allowMultiple, setAllowMultiple] = useState(schema.settings.allowMultipleSubmissions);
   const [slug, setSlug] = useState(form.publicSlug ?? "");
   const [publishedSlug, setPublishedSlug] = useState(form.publicSlug ?? "");
@@ -57,7 +57,7 @@ export function PublishModal({ form, schema, open, onClose, onPublished }: Publi
         return;
       }
       const published = await publishForm.mutateAsync({
-        formId: form.id, schema: { ...schema, settings }, slug: slug.trim() || undefined, isAnonymous, allowMultiple,
+        formId: form.id, schema: { ...schema, settings }, slug: slug.trim() || undefined, accessMode, allowMultiple,
       });
       setPublishedSlug(published.publicSlug ?? "");
       setStatus(published.status);
@@ -117,42 +117,64 @@ export function PublishModal({ form, schema, open, onClose, onPublished }: Publi
                 whileHover={{ scale: 1.01 }}
                 whileTap={{ scale: 0.99 }}
                 className={`flex items-start gap-3 p-3 rounded-lg border cursor-pointer transition-colors ${
-                  isAnonymous ? "bg-primary/5 border-primary" : ""
+                  accessMode === "ANONYMOUS" ? "bg-primary/5 border-primary" : ""
                 }`}
               >
                 <input
                   type="radio"
                   name="respondent-access"
-                  checked={isAnonymous}
-                  onChange={() => setIsAnonymous(true)}
+                  checked={accessMode === "ANONYMOUS"}
+                  onChange={() => setAccessMode("ANONYMOUS")}
                   className="mt-0.5"
                 />
                 <div>
                   <span className="font-medium text-sm flex items-center gap-2">
                     <Globe className="w-3 h-3" />
-                    Anyone (Anonymous)
+                    Anyone with the link (Anonymous)
                   </span>
-                  <p className="text-xs text-muted-foreground">No login required for respondents</p>
+                  <p className="text-xs text-muted-foreground">Immediate access, no login or verification required</p>
                 </div>
               </motion.label>
               <motion.label
                 whileHover={{ scale: 1.01 }}
                 whileTap={{ scale: 0.99 }}
                 className={`flex items-start gap-3 p-3 rounded-lg border cursor-pointer transition-colors ${
-                  !isAnonymous ? "bg-primary/5 border-primary" : ""
+                  accessMode === "EMAIL_OTP" ? "bg-primary/5 border-primary" : ""
                 }`}
               >
                 <input
                   type="radio"
                   name="respondent-access"
-                  checked={!isAnonymous}
-                  onChange={() => setIsAnonymous(false)}
+                  checked={accessMode === "EMAIL_OTP"}
+                  onChange={() => setAccessMode("EMAIL_OTP")}
+                  className="mt-0.5"
+                />
+                <div>
+                  <span className="font-medium text-sm flex items-center gap-2">
+                    <MailCheck className="w-3 h-3" />
+                    Verify email address (Email OTP)
+                  </span>
+                  <p className="text-xs text-muted-foreground">Respondents verify a 6-digit email code without needing an account</p>
+                </div>
+              </motion.label>
+              <motion.label
+                whileHover={{ scale: 1.01 }}
+                whileTap={{ scale: 0.99 }}
+                className={`flex items-start gap-3 p-3 rounded-lg border cursor-pointer transition-colors ${
+                  accessMode === "AUTHENTICATED" ? "bg-primary/5 border-primary" : ""
+                }`}
+              >
+                <input
+                  type="radio"
+                  name="respondent-access"
+                  checked={accessMode === "AUTHENTICATED"}
+                  onChange={() => setAccessMode("AUTHENTICATED")}
                   className="mt-0.5"
                 />
                 <div>
                   <span className="font-medium text-sm flex items-center gap-2">
                     <Lock className="w-3 h-3" />
-                    Authenticated Users Only
+                    Signed-in users only
                   </span>
                   <p className="text-xs text-muted-foreground">Respondents must sign in to Formly</p>
                 </div>

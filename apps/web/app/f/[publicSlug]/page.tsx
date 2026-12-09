@@ -7,7 +7,7 @@ export default async function PublicFormPage({ params }: { params: Promise<{ pub
   const { publicSlug } = await params;
   const form = await loadPublishedForm(publicSlug);
   if (!form) notFound();
-  if (form.status === "published" && !form.isAnonymous && !(await currentUser())) {
+  if (form.status === "published" && form.accessMode === "AUTHENTICATED" && !(await currentUser())) {
     redirect(`/login?callbackUrl=${encodeURIComponent(`/f/${publicSlug}`)}`);
   }
   return (

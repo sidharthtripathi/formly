@@ -16,7 +16,7 @@ export async function loadPublishedForm(slug: string) {
     where: { publicSlug: slug },
     select: {
       id: true, title: true, description: true, schema: true,
-      status: true, isPublished: true, isAnonymous: true, publicSlug: true,
+      status: true, isPublished: true, accessMode: true, publicSlug: true,
     },
   });
   if (!form?.isPublished || form.status === "draft") return null;

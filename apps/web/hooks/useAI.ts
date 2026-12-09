@@ -27,7 +27,7 @@ function useAiRequest() {
         setError("The draft changed while AI was working. Send the request again to edit the current draft.");
         return;
       }
-      useFormStore.getState().setSchema(data);
+      useFormStore.getState().applyAiSchema(data);
     } catch (failure) {
       if (!controller.signal.aborted) setError(failure instanceof Error ? failure.message : "AI request failed.");
     } finally {
@@ -35,9 +35,8 @@ function useAiRequest() {
         active.current = null;
         setIsGenerating(false);
       }
-      void queryClient.invalidateQueries({ queryKey: ["user", "credits"] });
     }
-  }, [queryClient]);
+  }, []);
 
   const stop = useCallback(() => active.current?.abort(), []);
   return { run, stop, isGenerating, error };
