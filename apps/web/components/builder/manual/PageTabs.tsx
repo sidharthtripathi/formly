@@ -11,7 +11,7 @@ export function PageTabs({ pageIndex, onSelect }: { pageIndex: number; onSelect:
   const pages = schema?.pages ?? [];
 
   return (
-    <div className="flex flex-wrap items-center gap-2 border-b bg-background px-4 py-2">
+    <div className="flex min-w-0 flex-wrap items-center gap-2 border-b px-3 py-2 sm:px-4">
       {pages.map((page, index) => {
         const title = page.title || `Page ${index + 1}`;
         const saveTitle = () => {
@@ -19,7 +19,7 @@ export function PageTabs({ pageIndex, onSelect }: { pageIndex: number; onSelect:
           setEditingPage(null);
         };
         return (
-          <div key={page.id} className="flex items-center gap-1">
+          <div key={page.id} className="flex min-w-0 max-w-full items-center gap-1">
             {editingPage === index ? (
               <input aria-label="Page title" autoFocus value={editValue}
                 onChange={(event) => setEditValue(event.target.value)} onBlur={saveTitle}
@@ -30,7 +30,7 @@ export function PageTabs({ pageIndex, onSelect }: { pageIndex: number; onSelect:
                 className="w-28 rounded border bg-background px-2 py-1 text-sm" />
             ) : (
               <button type="button" onClick={() => onSelect(index)} aria-pressed={pageIndex === index}
-                className={`rounded px-3 py-1.5 text-sm ${pageIndex === index ? "bg-primary text-primary-foreground" : "hover:bg-muted"}`}>
+                className={`min-w-0 truncate rounded px-3 py-1.5 text-sm ${pageIndex === index ? "bg-primary text-primary-foreground" : "hover:bg-muted"}`}>
                 {title}
               </button>
             )}

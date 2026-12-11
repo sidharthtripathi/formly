@@ -68,6 +68,7 @@ export function Sidebar() {
 
       <AnimatePresence>
         <motion.aside
+          inert={!isOpen}
           initial={false}
           animate={{
             x: isOpen ? 0 : "-100%",

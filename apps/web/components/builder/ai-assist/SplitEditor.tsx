@@ -29,19 +29,19 @@ export function SplitEditor({ initialMessage, isLocked = false, generationError 
   const isStacked = splitLayout === "stacked";
 
   return (
-    <div className={cn("flex h-[calc(100vh-57px)]", isStacked ? "flex-col" : "flex-row")}>
+    <div className={cn("flex min-w-0 flex-1 flex-col lg:h-[calc(100dvh-4rem)]", !isStacked && "lg:flex-row")}>
       {/* Controls / AI Chat Panel */}
       <div
         className={cn(
-          "flex flex-col bg-background",
-          isStacked ? "h-2/5 border-b" : "w-2/5 border-r"
+          "flex h-96 min-w-0 flex-col border-b bg-background",
+          isStacked ? "lg:h-2/5 lg:min-h-64" : "lg:h-auto lg:w-2/5 lg:border-b-0 lg:border-r"
         )}
       >
         <PromptPanel initialMessage={initialMessage} isLocked={isLocked} generationError={generationError} />
       </div>
 
       {/* Live Preview */}
-      <div className="flex-1 overflow-auto bg-muted/30 relative">
+      <div className="relative min-w-0 flex-1 overflow-auto bg-muted/30">
         {pendingAiSnapshot && !isGenerating && (
           <div className="sticky top-3 z-40 mx-auto max-w-md px-4">
             <div className="flex items-center justify-between gap-3 rounded-lg border bg-background/95 px-3 py-2 shadow-md backdrop-blur">

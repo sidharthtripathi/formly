@@ -28,7 +28,7 @@ export default function LoginPage() {
   useEffect(() => {
     fetch("/api/auth/providers")
       .then((res) => res.json())
-      .then((data) => setOauth(Object.keys(data)))
+      .then((data) => setOauth(Object.keys(data).filter((id) => id === "google" || id === "github")))
       .catch(() => {});
   }, []);
 
@@ -99,16 +99,18 @@ export default function LoginPage() {
               </Button>
             </form>
 
-            <div className="relative my-6">
-              <div className="absolute inset-0 flex items-center">
-                <Separator className="w-full" />
+            {oauth.length > 0 && (
+              <div className="relative my-6">
+                <div className="absolute inset-0 flex items-center">
+                  <Separator className="w-full" />
+                </div>
+                <div className="relative flex justify-center">
+                  <span className="bg-card px-2 text-xs text-muted-foreground">
+                    Or continue with
+                  </span>
+                </div>
               </div>
-              <div className="relative flex justify-center">
-                <span className="bg-card px-2 text-xs text-muted-foreground">
-                  Or continue with
-                </span>
-              </div>
-            </div>
+            )}
 
             {oauth.includes("google") && (
             <Button

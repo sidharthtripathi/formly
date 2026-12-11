@@ -11,6 +11,7 @@ export function ModeToggle() {
     <div className="flex items-center gap-1 p-1 bg-muted rounded-lg">
       <button
         onClick={() => setMode("ai")}
+        aria-pressed={builderMode === "ai"}
         className={cn(
           "flex items-center gap-1.5 px-3 py-1.5 rounded-md text-sm font-medium transition-colors",
           builderMode === "ai"
@@ -23,6 +24,7 @@ export function ModeToggle() {
       </button>
       <button
         onClick={() => setMode("manual")}
+        aria-pressed={builderMode === "manual"}
         className={cn(
           "flex items-center gap-1.5 px-3 py-1.5 rounded-md text-sm font-medium transition-colors",
           builderMode === "manual"

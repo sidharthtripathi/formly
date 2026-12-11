@@ -66,23 +66,24 @@ export function FieldCard({ field, isSelected, onSelect }: FieldCardProps) {
       ref={setNodeRef}
       style={style}
       className={cn(
-        "flex items-center gap-3 p-3 rounded-lg border bg-card transition-colors cursor-pointer",
+        "flex items-center gap-2 rounded-lg border bg-card px-2 transition-colors hover:bg-muted/30",
         isSelected && "border-primary ring-1 ring-primary",
         isDragging && "opacity-50 shadow-lg"
       )}
-      onClick={onSelect}
     >
       <button
-        className="cursor-grab active:cursor-grabbing text-muted-foreground hover:text-foreground"
+        type="button"
+        className="grid size-9 shrink-0 cursor-grab touch-none place-items-center rounded text-muted-foreground hover:text-foreground active:cursor-grabbing"
         {...attributes}
         {...listeners}
       >
         <GripVertical className="w-4 h-4" />
       </button>
 
-      <div className="flex-1 min-w-0">
+      <button type="button" onClick={onSelect} aria-pressed={isSelected}
+        className="min-w-0 flex-1 rounded px-1 py-3 text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring">
         <div className="flex items-center gap-2">
-          <span className="font-medium text-sm truncate">
+          <span className="break-words font-medium text-sm [overflow-wrap:anywhere]">
             {field.label || "Untitled Field"}
           </span>
           {field.required && (
@@ -92,7 +93,7 @@ export function FieldCard({ field, isSelected, onSelect }: FieldCardProps) {
         <span className="text-xs text-muted-foreground">
           {FIELD_TYPE_LABELS[field.type] || field.type}
         </span>
-      </div>
+      </button>
     </div>
   );
 }

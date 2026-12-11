@@ -29,11 +29,13 @@ test("builds, publishes, submits and exports a conditional form", async ({ page,
   expect(workspaces.status()).toBe(200);
   expect((await workspaces.json()).data).toEqual([expect.objectContaining({ role: "OWNER" })]);
 
-  await page.goto("/builder/new");
+  await page.getByRole("button", { name: "New form", exact: true }).click();
+  await page.getByRole("button", { name: "Blank form" }).click();
   await expect(page).toHaveURL(/\/builder\/(?!new)[a-z0-9]+$/);
   const formId = page.url().split("/").at(-1)!;
   const title = `RSVP ${randomUUID().slice(0, 8)}`;
   const slug = title.toLowerCase().replace(" ", "-");
+  await expect(page.getByRole("complementary", { name: "Field settings" })).toHaveCount(0);
 
   await page.getByRole("textbox", { name: "Form title" }).fill(title);
   await page.getByRole("button", { name: "Add Field" }).click();
@@ -101,6 +103,33 @@ test("builds, publishes, submits and exports a conditional form", async ({ page,
   expect(await readFile((await (await download).path())!, "utf8")).toContain("Are you attending?,Dietary needs");
 });
 
+test("opens field settings, preview and publishing without overflow on a phone", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await signIn(page);
+  await page.getByRole("button", { name: "New form", exact: true }).click();
+  await page.getByRole("button", { name: /Generate with AI/ }).click();
+  await expect(page.getByText("AI generation requires Formly Pro.")).toBeVisible();
+  await page.getByRole("button", { name: "Back", exact: true }).click();
+  await page.getByRole("button", { name: "Use a template" }).click();
+  await page.getByRole("button", { name: "Event Registration" }).click();
+
+  await expect(page.getByRole("textbox", { name: "Form title" })).toHaveValue("Event Registration");
+  const fitsViewport = () => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
+  expect(await fitsViewport()).toBe(true);
+  await page.getByRole("button", { name: /Attendee name/ }).click();
+  const settings = page.getByRole("dialog", { name: "Field settings" });
+  await expect(settings.getByLabel("Label", { exact: true })).toHaveValue("Attendee name");
+  await settings.getByRole("button", { name: "Close field settings" }).click();
+  await expect(settings).toHaveCount(0);
+  await page.getByRole("button", { name: "Preview", exact: true }).click();
+  const preview = page.getByRole("dialog", { name: "Event Registration" });
+  await expect(preview.getByRole("textbox", { name: "Attendee name" })).toBeVisible();
+  await preview.getByRole("button", { name: "Close", exact: true }).click();
+  await page.getByRole("button", { name: "Publish", exact: true }).click();
+  await expect(page.getByRole("dialog", { name: "Publish Form" })).toBeVisible();
+  expect(await fitsViewport()).toBe(true);
+});
+
 test("protected forms return respondents to the form after sign-in", async ({ page, browser, baseURL }) => {
   await signIn(page);
   const slug = `members-${randomUUID()}`;
@@ -142,8 +171,10 @@ test("AI creates a valid draft and preserves field IDs during an edit", async ({
     await prisma.$disconnect();
   }
   await page.reload();
-  await page.locator("textarea").fill("FORM_TEST_GENERATE");
-  await page.getByRole("button", { name: "Generate Form" }).click();
+  await page.getByRole("button", { name: "New form", exact: true }).click();
+  await page.getByRole("button", { name: "Generate with AI" }).click();
+  await page.getByLabel("Describe your form").fill("FORM_TEST_GENERATE");
+  await page.getByRole("button", { name: "Generate form", exact: true }).click();
   await expect(page.getByRole("textbox", { name: "Form title" })).toHaveValue("AI event form");
   const formId = page.url().split("/").at(-1)!;
   let fields: Array<{ id: string; label: string }> = [];

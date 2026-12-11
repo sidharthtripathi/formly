@@ -98,7 +98,7 @@ export function PageRenderer({ schema, formId, preview = false, otpVerificationT
           <Check className="w-8 h-8 text-primary" />
         </div>
         <h2 className="text-2xl font-bold">{schema.settings?.successMessage || "Thank you!"}</h2>
-        {schema.settings?.redirectUrl && (
+        {!preview && schema.settings?.redirectUrl && (
           <p className="text-muted-foreground">Redirecting...</p>
         )}
       </div>

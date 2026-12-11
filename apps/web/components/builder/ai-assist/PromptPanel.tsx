@@ -173,7 +173,7 @@ export function PromptPanel({ initialMessage, isLocked = false, generationError 
                 : "Credits exhausted"
             }
             disabled={!canUseAI || isGenerating || isLocked}
-            className="flex-1 min-h-[60px] resize-none rounded-md border border-input bg-background px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="flex-1 min-w-0 min-h-[60px] resize-none rounded-md border border-input bg-background px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           />
           <div className="flex flex-col gap-1">
             {(isGenerating || isLocked) ? (
