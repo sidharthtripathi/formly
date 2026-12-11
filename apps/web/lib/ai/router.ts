@@ -13,7 +13,7 @@ function getOpenRouterClient() {
   }
   return createOpenAI({
     apiKey,
-    baseURL: "https://openrouter.ai/api/v1",
+    baseURL: process.env.OPENROUTER_BASE_URL ?? "https://openrouter.ai/api/v1",
     headers: {
       "HTTP-Referer": process.env.NEXT_PUBLIC_APP_URL ?? "https://formly.app",
       "X-Title": "Formly",

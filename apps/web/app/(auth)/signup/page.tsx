@@ -58,8 +58,8 @@ export default function SignupPage() {
       return;
     }
 
-    if (password.length < 6) {
-      setError("Password must be at least 6 characters");
+    if (password.length < 8 || new TextEncoder().encode(password).byteLength > 72) {
+      setError("Password must be at least 8 characters and at most 72 bytes");
       setIsLoading(false);
       return;
     }
@@ -119,6 +119,7 @@ export default function SignupPage() {
                   placeholder="Your name"
                   value={name}
                   onChange={(e) => setName(e.target.value)}
+                  maxLength={120}
                   required
                 />
               </div>
@@ -138,7 +139,7 @@ export default function SignupPage() {
                 <Input
                   id="password"
                   type="password"
-                  placeholder="At least 6 characters"
+                  placeholder="At least 8 characters"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   required

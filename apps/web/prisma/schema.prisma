@@ -112,6 +112,7 @@ model Form {
   workspace             Workspace?             @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   responses             Response[]
   widgets               DashboardWidget[]
+  localUploads          LocalUpload[]
   collaborators         Collaborator[]         @relation("FormCollaborators")
   webhooks              Webhook[]
   analysisConversations AnalysisConversation[]
@@ -147,6 +148,7 @@ model Response {
   respondent User? @relation(fields: [respondentId], references: [id], onDelete: SetNull)
 
   @@index([formId, submittedAt])
+  @@index([answers], type: Gin, map: "Response_answers_gin_idx")
 }
 
 model ResponseAttachment {
@@ -157,10 +159,21 @@ model ResponseAttachment {
   fileName   String
   mimeType   String
   sizeBytes  Int
+  content    Bytes?
 
   response Response @relation(fields: [responseId], references: [id], onDelete: Cascade)
 
   @@index([responseId])
+}
+
+model LocalUpload {
+  storageKey String @id
+  formId     String
+  content    Bytes
+
+  form Form @relation(fields: [formId], references: [id], onDelete: Cascade)
+
+  @@index([formId])
 }
 
 model DashboardWidget {

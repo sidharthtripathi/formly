@@ -21,8 +21,7 @@ export default defineConfig({
       env: {
         AUTH_URL: baseURL, AUTH_TRUST_HOST: "true", NEXT_TELEMETRY_DISABLED: "1",
         PORT: "13100", FORMLY_HOSTNAME: "localhost",
-        OPENAI_API_KEY: "formly-test-key", OPENAI_BASE_URL: "http://127.0.0.1:13101/v1",
-        XAI_API_KEY: "", DEEPSEEK_API_KEY: "",
+        OPENROUTER_API_KEY: "formly-test-key", OPENROUTER_BASE_URL: "http://127.0.0.1:13101/v1",
       },
     },
   ] : undefined,

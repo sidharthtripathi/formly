@@ -147,7 +147,19 @@ export async function GET(request: Request, { params }: Ctx) {
   const [responses, total] = await prisma.$transaction([
     prisma.response.findMany({
       where: { formId: id },
-      include: { attachments: true },
+      include: {
+        attachments: {
+          select: {
+            id: true,
+            responseId: true,
+            fieldId: true,
+            storageKey: true,
+            fileName: true,
+            mimeType: true,
+            sizeBytes: true,
+          },
+        },
+      },
       orderBy: [{ submittedAt: "desc" }, { id: "desc" }],
       take: limit,
       skip: (page - 1) * limit,

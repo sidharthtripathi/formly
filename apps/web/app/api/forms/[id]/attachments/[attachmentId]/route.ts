@@ -1,8 +1,7 @@
-import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db-server";
 import { currentUser, json } from "@/lib/http";
 import { loadFormAccess } from "@/lib/forms/access";
-import { getR2SignedDownloadUrl } from "@/lib/storage/r2";
+import { attachmentDownloadFields, downloadAttachment } from "@/lib/storage/download";
 
 export async function GET(
   _request: Request,
@@ -22,12 +21,12 @@ export async function GET(
       id: attachmentId,
       response: { formId },
     },
+    select: attachmentDownloadFields,
   });
 
   if (!attachment) {
     return json({ error: "Attachment not found" }, 404);
   }
 
-  const signedUrl = await getR2SignedDownloadUrl(attachment.storageKey, 300);
-  return NextResponse.redirect(signedUrl);
+  return downloadAttachment(attachment);
 }

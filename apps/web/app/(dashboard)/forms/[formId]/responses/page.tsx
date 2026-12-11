@@ -244,15 +244,15 @@ export default function ResponsesPage() {
                 </div>
                 {schemaFields.map((field) => {
                   const answer = (selectedResponse.answers as Record<string, unknown>)?.[field.id];
+                  const attachment = selectedResponse.attachments?.find((file) => file.fieldId === field.id);
                   return (
                     <div key={field.id} className="space-y-1">
                       <label className="text-sm font-medium text-muted-foreground">
                         {field.label}
                       </label>
                       <div className="text-sm">
-                        {(field.type === "file_upload" || field.type === "image_upload") &&
-                          typeof answer === "string" && /^\/api\/uploads\/[0-9a-f-]{36}$/.test(answer)
-                          ? <a className="underline" href={answer}>Download attachment</a>
+                        {attachment
+                          ? <a className="underline" href={`/api/uploads/${attachment.id}`}>{attachment.fileName}</a>
                           : formatAnswer(answer)}
                       </div>
                     </div>

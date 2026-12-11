@@ -3,7 +3,7 @@ import type { FormSchema } from "@formly/shared/types/form-schema";
 import { prisma } from "@/lib/db-server";
 import { auth } from "@/lib/auth";
 import { json } from "@/lib/http";
-import { uploadToR2 } from "@/lib/storage/r2";
+import { hasR2Config, uploadToR2 } from "@/lib/storage/r2";
 
 const FREE_MAX_BYTES = 5 * 1024 * 1024;
 const PRO_MAX_BYTES = 25 * 1024 * 1024;
@@ -78,7 +78,11 @@ export async function POST(
   const storageKey = `forms/${formId}/${randomUUID()}-${safeName}`;
   const body = Buffer.from(await file.arrayBuffer());
 
-  await uploadToR2({ storageKey, body, contentType: mimeType });
+  if (hasR2Config()) {
+    await uploadToR2({ storageKey, body, contentType: mimeType });
+  } else {
+    await prisma.localUpload.create({ data: { storageKey, formId, content: body } });
+  }
 
   return json(
     {

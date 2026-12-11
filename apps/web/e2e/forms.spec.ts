@@ -18,7 +18,17 @@ async function signIn(page: Page, callback?: string) {
 }
 
 test("builds, publishes, submits and exports a conditional form", async ({ page, browser, baseURL }) => {
-  await signIn(page);
+  await page.goto("/signup");
+  await page.getByLabel("Name", { exact: true }).fill("Formly Test");
+  await page.getByLabel("Email", { exact: true }).fill(`formly-${randomUUID()}@example.test`);
+  await page.getByLabel("Password", { exact: true }).fill(password);
+  await page.getByLabel("Confirm Password", { exact: true }).fill(password);
+  await page.getByRole("button", { name: "Create Account" }).click();
+  await expect(page).toHaveURL((url) => url.pathname === "/");
+  const workspaces = await page.request.get("/api/workspaces");
+  expect(workspaces.status()).toBe(200);
+  expect((await workspaces.json()).data).toEqual([expect.objectContaining({ role: "OWNER" })]);
+
   await page.goto("/builder/new");
   await expect(page).toHaveURL(/\/builder\/(?!new)[a-z0-9]+$/);
   const formId = page.url().split("/").at(-1)!;
@@ -52,7 +62,7 @@ test("builds, publishes, submits and exports a conditional form", async ({ page,
 
   await page.getByRole("button", { name: "Publish", exact: true }).click();
   const dialog = page.getByRole("dialog");
-  await dialog.getByRole("radio", { name: "Anyone (Anonymous)" }).check();
+  await dialog.getByRole("radio", { name: /Anyone with the link \(Anonymous\)/ }).check();
   await dialog.getByLabel("Public URL").fill(slug);
   const publishResponse = page.waitForResponse((response) => response.url().endsWith("/publish") && response.request().method() === "POST");
   await dialog.getByRole("button", { name: "Publish", exact: true }).click();
@@ -103,7 +113,7 @@ test("protected forms return respondents to the form after sign-in", async ({ pa
   expect(created.status()).toBe(201);
   const { data: form } = await created.json();
   const publish = await page.request.post(`/api/forms/${form.id}/publish`, {
-    data: { slug, isAnonymous: false, allowMultiple: false },
+    data: { slug, accessMode: "AUTHENTICATED", allowMultiple: false },
   });
   expect(publish.status()).toBe(200);
   const respondent = await browser.newPage({ baseURL });
@@ -123,7 +133,15 @@ test("protected forms return respondents to the form after sign-in", async ({ pa
 
 test("AI creates a valid draft and preserves field IDs during an edit", async ({ page }) => {
   test.skip(process.env.FORMLY_TEST_MANAGED_SERVER !== "1", "Run with the isolated provider fixture.");
-  await signIn(page);
+  const user = await signIn(page);
+  const { PrismaClient } = await import("@prisma/client");
+  const prisma = new PrismaClient();
+  try {
+    await prisma.user.update({ where: { id: user.id }, data: { plan: "PRO" } });
+  } finally {
+    await prisma.$disconnect();
+  }
+  await page.reload();
   await page.locator("textarea").fill("FORM_TEST_GENERATE");
   await page.getByRole("button", { name: "Generate Form" }).click();
   await expect(page.getByRole("textbox", { name: "Form title" })).toHaveValue("AI event form");
@@ -162,7 +180,7 @@ test("only form collaborators can download a submitted attachment", async ({ pag
   expect(created.status()).toBe(201);
   const { data: form } = await created.json();
   expect((await page.request.post(`/api/forms/${form.id}/publish`, {
-    data: { slug, isAnonymous: true },
+    data: { slug, accessMode: "ANONYMOUS" },
   })).status()).toBe(200);
 
   const respondent = await browser.newPage({ baseURL });
@@ -173,7 +191,8 @@ test("only form collaborators can download a submitted attachment", async ({ pag
   await respondent.getByRole("button", { name: "Submit", exact: true }).click();
   await expect(respondent.getByText("Thank you!", { exact: true })).toBeVisible();
   const { data: [response] } = await (await page.request.get(`/api/forms/${form.id}/responses`)).json();
-  const filePath = response.answers.attachment;
+  expect(response.attachments).toHaveLength(1);
+  const filePath = `/api/uploads/${response.attachments[0].id}`;
   expect((await respondent.request.get(filePath)).status()).toBe(401);
   const downloaded = await page.request.get(filePath);
   expect(downloaded.status()).toBe(200);
@@ -196,7 +215,7 @@ test("scheduled and closed forms refuse responses", async ({ page, browser, base
   const create = await page.request.post("/api/forms", { data: { title: schema.title, schema } });
   expect(create.status()).toBe(201);
   const { data: form } = await create.json();
-  expect((await page.request.post(`/api/forms/${form.id}/publish`, { data: { slug, isAnonymous: true } })).status()).toBe(200);
+  expect((await page.request.post(`/api/forms/${form.id}/publish`, { data: { slug, accessMode: "ANONYMOUS" } })).status()).toBe(200);
 
   const respondent = await browser.newPage({ baseURL });
   await respondent.goto(`/f/${slug}`);

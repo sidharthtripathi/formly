@@ -63,6 +63,7 @@ export interface FormResponse {
   respondentId?: string;
   verifiedEmail?: string;
   answers: Record<string, unknown>;
+  attachments?: Array<{ id: string; fieldId: string; fileName: string }>;
   metadata?: {
     userAgent?: string;
     ip?: string;

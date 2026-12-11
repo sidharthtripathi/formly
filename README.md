@@ -30,7 +30,7 @@ npm run db:migrate
 npm run dev
 ```
 
-For AI generation, configure a provider key in **Settings → AI** or set a server key in `.env`. Model settings can be overridden with the provider’s `*_MODEL` environment variable. The manual editor works without a provider. Anonymous single-response forms use a browser cookie. Sign-in-only forms enforce the limit per account.
+AI generation and AI analysis require a Pro account and `OPENROUTER_API_KEY` in `.env`. The manual editor works without a provider. Attachments use PostgreSQL by default and use Cloudflare R2 when its account ID and access keys are configured. Anonymous single-response forms use a browser cookie. Sign-in-only forms enforce the limit per account.
 
 Stripe subscriptions are optional. Configure `STRIPE_SECRET_KEY`, `STRIPE_PRO_PRICE_ID`, and `STRIPE_WEBHOOK_SECRET`. Register `/api/stripe/webhook` for Checkout completion and subscription create, update, and delete events. Payments collected by individual forms, email notifications, and custom outbound webhooks are legacy integration work.
 
