@@ -25,6 +25,11 @@ export interface User {
   name?: string;
   avatarUrl?: string;
   plan: Plan;
+  hasActiveSubscription?: boolean;
+  aiActionsThisMonth?: number;
+  monthlyAiSoftCap?: number;
+  aiUsageResetAt?: string;
+  isAiUsageExhausted?: boolean;
   aiCreditsUsed: number;
   aiCreditsResetAt: string;
 }

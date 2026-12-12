@@ -31,12 +31,14 @@ function useAiRequest() {
     } catch (failure) {
       if (!controller.signal.aborted) setError(failure instanceof Error ? failure.message : "AI request failed.");
     } finally {
+      void queryClient.invalidateQueries({ queryKey: ["user", "me"] });
+      void queryClient.invalidateQueries({ queryKey: ["user", "credits"] });
       if (active.current === controller) {
         active.current = null;
         setIsGenerating(false);
       }
     }
-  }, []);
+  }, [queryClient]);
 
   const stop = useCallback(() => active.current?.abort(), []);
   return { run, stop, isGenerating, error };

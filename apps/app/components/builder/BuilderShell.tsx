@@ -5,6 +5,7 @@ import { useFormStore } from "@/stores/formStore";
 import { SplitEditor } from "./ai-assist/SplitEditor";
 import { ManualEditor } from "./manual/ManualEditor";
 import { ModeToggle } from "./ModeToggle";
+import { useUser } from "@/hooks/useUser";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { CollaboratorsEditor } from "./shared/CollaboratorsEditor";
@@ -27,7 +28,10 @@ interface BuilderShellProps {
 }
 
 export function BuilderShell({ form, initialSchema, initialMessage, isLocked = false, generationError }: BuilderShellProps) {
-  const { schema, builderMode, setSchema } = useFormStore();
+  const { schema, builderMode, setSchema, setMode } = useFormStore();
+  const { data: user } = useUser();
+  const hasActiveSubscription = user?.plan === "PRO" && user?.hasActiveSubscription !== false;
+  const effectiveMode = hasActiveSubscription || isLocked ? builderMode : "manual";
   const [saveStatus, setSaveStatus] = useState<"idle" | "saving" | "saved">("idle");
   const [error, setError] = useState("");
   const [showPublishModal, setShowPublishModal] = useState(false);
@@ -36,6 +40,12 @@ export function BuilderShell({ form, initialSchema, initialMessage, isLocked = f
   const currentSchema = schema ?? initialSchema;
   const saved = useRef(currentSchema);
   const inFlight = useRef<Promise<void> | null>(null);
+
+  useEffect(() => {
+    if (user && !hasActiveSubscription && builderMode === "ai" && !isLocked) {
+      setMode("manual");
+    }
+  }, [builderMode, hasActiveSubscription, isLocked, setMode, user]);
 
   useEffect(() => {
     if (isLocked || showPublishModal || saved.current === currentSchema || !currentSchema.title.trim()) return;
@@ -72,7 +82,7 @@ export function BuilderShell({ form, initialSchema, initialMessage, isLocked = f
       <header className="sticky top-0 z-30 border-b bg-background">
         <div className="mx-auto grid min-w-0 max-w-screen-2xl grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-2 py-2 pl-14 pr-3 sm:gap-x-4 sm:pr-5 lg:flex lg:min-h-16">
           <div className="flex min-w-0 flex-1 items-center gap-2">
-            {builderMode === "manual" ? (
+            {effectiveMode === "manual" ? (
               <span className="min-w-0 truncate pl-1 text-sm font-semibold">{currentSchema.title || "Untitled form"}</span>
             ) : <Input
               type="text"
@@ -91,7 +101,7 @@ export function BuilderShell({ form, initialSchema, initialMessage, isLocked = f
           </div>
 
           <div className="col-span-2 row-start-2 -ml-11 flex min-w-0 flex-wrap items-center gap-2 lg:ml-0">
-            <ModeToggle />
+            {hasActiveSubscription && <ModeToggle />}
             {form.role === "owner" && <CollaboratorsEditor formId={form.id} />}
           </div>
 
@@ -124,14 +134,14 @@ export function BuilderShell({ form, initialSchema, initialMessage, isLocked = f
 
       {/* Main Content */}
       <motion.div
-        key={builderMode}
+        key={effectiveMode}
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
         transition={{ duration: 0.3, ease: "easeOut" }}
         className="flex min-w-0 flex-1 flex-col"
       >
         <FieldMediaFormContext.Provider value={form.id}>
-          {builderMode === "ai" ? (
+          {effectiveMode === "ai" ? (
             <SplitEditor initialMessage={initialMessage} isLocked={isLocked} generationError={generationError} />
           ) : (
             <ManualEditor key={questionToFix?.request} locked={isLocked} focusFieldId={questionToFix?.id} />

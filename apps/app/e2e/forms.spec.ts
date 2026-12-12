@@ -300,10 +300,8 @@ test("skips incomplete questions in preview and publishes them only after confir
     await expect(text).toHaveCSS("box-shadow", "none");
     await expect(text).toHaveCSS("outline-style", "none");
   }
-  await page.getByRole("button", { name: "AI Assist", exact: true }).click();
-  await expect(page.getByRole("button", { name: /Stack editor panels|Place editor panels/ })).toHaveCount(0);
-  await expect(page.locator(textAnswer)).toHaveAttribute("class", answerStyle!);
-  await page.getByRole("button", { name: "Manual", exact: true }).click();
+  await expect(page.getByRole("button", { name: "AI Assist", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Manual", exact: true })).toHaveCount(0);
 
   await page.getByRole("button", { name: "Preview", exact: true }).click();
   const preview = page.getByRole("dialog");

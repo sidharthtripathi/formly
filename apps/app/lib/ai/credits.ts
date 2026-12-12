@@ -19,16 +19,79 @@ function checkBurstLimit(userId: string): boolean {
   return true;
 }
 
+export function isSubscriptionActive(
+  plan: "FREE" | "PRO",
+  subscriptions: Array<{ status: string | null; currentPeriodEnd: Date | null }>,
+  now = new Date(),
+) {
+  if (plan !== "PRO") return false;
+  if (subscriptions.length === 0) return true;
+  return subscriptions.some(
+    (sub) => sub.status === "active" && (!sub.currentPeriodEnd || sub.currentPeriodEnd > now),
+  );
+}
+
+export function getMonthlyUsageSnapshot(
+  user: { aiActionsThisMonth: number; monthlyAiSoftCap: number; aiUsageResetAt: Date },
+  now = new Date(),
+) {
+  const expired = now >= user.aiUsageResetAt;
+  const used = expired ? 0 : user.aiActionsThisMonth;
+  const resetsAt = expired
+    ? new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1))
+    : user.aiUsageResetAt;
+  return {
+    used,
+    limit: user.monthlyAiSoftCap,
+    resetsAt,
+    exhausted: used >= user.monthlyAiSoftCap,
+  };
+}
+
+export async function getUserPlanAndUsage(user: {
+  id: string;
+  plan: "FREE" | "PRO";
+  aiActionsThisMonth: number;
+  monthlyAiSoftCap: number;
+  aiUsageResetAt: Date;
+}) {
+  const subscriptions = await prisma.subscription.findMany({
+    where: { userId: user.id },
+    select: { status: true, currentPeriodEnd: true },
+  });
+  const now = new Date();
+  const hasActiveSubscription = isSubscriptionActive(user.plan, subscriptions, now);
+  const usage = getMonthlyUsageSnapshot(user, now);
+  return {
+    plan: (hasActiveSubscription ? "PRO" : "FREE") as "FREE" | "PRO",
+    hasActiveSubscription,
+    ...usage,
+  };
+}
+
 export async function checkProAiAccess(userId: string) {
   return prisma.$transaction(async (tx) => {
     await tx.$queryRaw`SELECT id FROM "User" WHERE id = ${userId} FOR UPDATE`;
-    const user = await tx.user.findUnique({ where: { id: userId } });
+    const user = await tx.user.findUnique({
+      where: { id: userId },
+      include: { subscriptions: { select: { status: true, currentPeriodEnd: true } } },
+    });
     if (!user) return { allowed: false as const, status: 404, error: "User not found" };
-    if (user.plan !== "PRO") {
+    if (!isSubscriptionActive(user.plan, user.subscriptions)) {
       return {
         allowed: false as const,
         status: 403,
-        error: "AI features require Formly Pro ($9/mo).",
+        error: "AI features require an active Formly Pro subscription ($9/mo).",
+      };
+    }
+
+    const now = new Date();
+    const { used, resetsAt, exhausted } = getMonthlyUsageSnapshot(user, now);
+    if (exhausted) {
+      return {
+        allowed: false as const,
+        status: 429,
+        error: "Your monthly AI usage is over. Please wait until your usage resets next month.",
       };
     }
 
@@ -40,21 +103,9 @@ export async function checkProAiAccess(userId: string) {
       };
     }
 
-    const now = new Date();
-    const expired = now >= user.aiUsageResetAt;
-    const used = expired ? 0 : user.aiActionsThisMonth;
-    const resetsAt = expired
-      ? new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1))
-      : user.aiUsageResetAt;
-
-    const nextUsed = used + 1;
-    if (nextUsed > user.monthlyAiSoftCap) {
-      console.warn(`Pro user ${userId} exceeded monthly AI soft cap (${nextUsed}/${user.monthlyAiSoftCap})`);
-    }
-
     await tx.user.update({
       where: { id: userId },
-      data: { aiActionsThisMonth: nextUsed, aiUsageResetAt: resetsAt },
+      data: { aiActionsThisMonth: used + 1, aiUsageResetAt: resetsAt },
     });
 
     return { allowed: true as const };

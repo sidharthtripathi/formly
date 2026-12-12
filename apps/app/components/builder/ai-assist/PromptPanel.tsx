@@ -27,16 +27,18 @@ export function PromptPanel({ initialMessage, isLocked = false, generationError 
     ? [{ id: "initial-message", role: "user", content: initialMessage, timestamp: new Date() }]
     : []);
   const [input, setInput] = useState("");
+  const [usageError, setUsageError] = useState<string | null>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const { schema, selectedFieldId, selectField } = useFormStore();
   const { data: user } = useUser();
   const { modify, stop, isGenerating, error } = useFormModification();
 
-  const canUseAI = user?.plan === "PRO";
+  const hasActiveSubscription = user?.plan === "PRO" && user?.hasActiveSubscription !== false;
+  const isUsageExhausted = Boolean(user?.isAiUsageExhausted);
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [messages]);
+  }, [messages, error, usageError]);
 
   const selectedField = selectedFieldId ? schema?.fields.find((f) => f.id === selectedFieldId) : undefined;
 
@@ -45,6 +47,17 @@ export function PromptPanel({ initialMessage, isLocked = false, generationError 
 
     if (!schema) return;
 
+    if (user && !hasActiveSubscription) {
+      setUsageError("AI features require an active Formly Pro subscription.");
+      return;
+    }
+
+    if (isUsageExhausted) {
+      setUsageError("Your monthly AI usage is over. Please wait until your usage resets next month.");
+      return;
+    }
+
+    setUsageError(null);
     const userMessage: Message = {
       id: crypto.randomUUID(),
       role: "user",
@@ -121,9 +134,9 @@ export function PromptPanel({ initialMessage, isLocked = false, generationError 
             </div>
           </div>
         )}
-        {(error || generationError) && (
-          <div className="text-destructive text-sm p-2 bg-destructive/10 rounded">
-            {error || generationError}
+        {(error || usageError || generationError) && (
+          <div role="alert" className="text-destructive text-sm p-2 bg-destructive/10 rounded">
+            {error || usageError || generationError}
           </div>
         )}
         <div ref={messagesEndRef} />
@@ -163,24 +176,17 @@ export function PromptPanel({ initialMessage, isLocked = false, generationError 
             </span>
           </div>
         )}
-        {!canUseAI && !isLocked && (
-          <div className="text-xs text-center text-destructive mb-2">
-            AI credits exhausted. Switch to Manual Mode or upgrade to Pro.
-          </div>
-        )}
         <div className="flex gap-2">
           <textarea
             value={input}
             onChange={(e) => setInput(e.target.value)}
             onKeyDown={handleKeyDown}
             placeholder={
-              !canUseAI
-                ? "Credits exhausted"
-                : selectedField
-                  ? `Describe changes for "${selectedField.label}"...`
-                  : "Describe changes for the entire form..."
+              selectedField
+                ? `Describe changes for "${selectedField.label}"...`
+                : "Describe changes for the entire form..."
             }
-            disabled={!canUseAI || isGenerating || isLocked}
+            disabled={isGenerating || isLocked}
             className="flex-1 min-w-0 min-h-[60px] resize-none rounded-md border border-input bg-background px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           />
           <div className="flex flex-col gap-1">
@@ -197,7 +203,7 @@ export function PromptPanel({ initialMessage, isLocked = false, generationError 
               <Button
                 size="icon"
                 onClick={handleSend}
-                disabled={!input.trim() || !canUseAI}
+                disabled={!input.trim()}
                 className="flex-shrink-0"
               >
                 <Send className="w-4 h-4" />
