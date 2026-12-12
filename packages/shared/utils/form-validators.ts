@@ -1,9 +1,39 @@
 import { z } from "zod";
-import type { ConditionalRule, FieldType, FormField, FormPage } from "../types/form-schema";
+import type { ConditionalRule, FieldOption, FieldType, FormField, FormPage } from "../types/form-schema";
 
 const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const phoneRegex = /^[+\d\s()-]+$/;
 const urlRegex = /^https?:\/\/\S+$/;
+const dateAnswer = z.string().date();
+const timeAnswer = z.string().time();
+const choiceFieldTypes = new Set(["single_choice", "multiple_choice", "dropdown", "multi_select_dropdown"]);
+const choiceOptionSchema = z.object({
+  id: z.string().min(1),
+  label: z.string().trim().min(1),
+  value: z.string().trim().min(1),
+});
+
+export function getChoiceOptions(field: { type: string; options?: unknown }): FieldOption[] | undefined {
+  if (!choiceFieldTypes.has(field.type)) return undefined;
+  return Array.isArray(field.options)
+    ? field.options.filter((option): option is FieldOption => choiceOptionSchema.safeParse(option).success)
+    : [];
+}
+
+export function isChoiceFieldMissingOptions(field: { type: string; options?: unknown }): boolean {
+  return getChoiceOptions(field)?.length === 0;
+}
+
+export function isFieldIncomplete(field: { type: string; label: string; options?: unknown }): boolean {
+  return !field.label.trim() || isChoiceFieldMissingOptions(field);
+}
+
+export function getMaxSelections(field: Pick<FormField, "maxSelections">, optionCount: number): number {
+  const max = field.maxSelections;
+  return typeof max === "number" && Number.isInteger(max)
+    ? Math.min(Math.max(1, max), optionCount)
+    : optionCount;
+}
 
 export const uploadedFileMetaSchema = z.object({
   storageKey: z.string().min(1),
@@ -39,6 +69,7 @@ export function isInputField(field: FormField): boolean {
 }
 
 export function isFieldVisible(field: FormField, answers: Record<string, unknown>): boolean {
+  if (isFieldIncomplete(field)) return false;
   return (field.conditions ?? []).every((rule) => {
     if (rule.action === "hide") return !matchesCondition(rule, answers);
     if (rule.action === "show" || !rule.action) return matchesCondition(rule, answers);
@@ -81,7 +112,7 @@ export function compileFieldZodSchema(
 ): z.ZodTypeAny {
   const invalidMsg = `Enter a valid answer for ${field.label}`;
   const v = field.validation ?? {};
-  const choiceValues = (field.options ?? []).map((o) => o.value);
+  const choiceValues = (getChoiceOptions(field) ?? field.options ?? []).map((o) => o.value);
 
   switch (field.type) {
     case "yes_no":
@@ -102,29 +133,52 @@ export function compileFieldZodSchema(
 
     case "single_choice":
     case "dropdown": {
-      if (choiceValues.length > 0) {
-        return z.string({ invalid_type_error: invalidMsg }).refine((val) => choiceValues.includes(val), invalidMsg);
-      }
-      return z.string({ invalid_type_error: invalidMsg });
+      const answer = z.string({ invalid_type_error: invalidMsg });
+      return choiceValues.length ? answer.refine((val) => choiceValues.includes(val), invalidMsg) : answer;
     }
 
     case "multiple_choice":
     case "multi_select_dropdown":
     case "ranking": {
-      return z
+      const choices = z
         .array(z.string(), { invalid_type_error: invalidMsg })
         .refine(
           (arr) => new Set(arr).size === arr.length && (choiceValues.length === 0 || arr.every((val) => choiceValues.includes(val))),
           invalidMsg
         );
+      if (field.type === "ranking" || choiceValues.length === 0) return choices;
+      const max = getMaxSelections(field, choiceValues.length);
+      return choices.refine((answers) => answers.length <= max, `Select up to ${max} options for ${field.label}`);
     }
 
     case "address":
     case "matrix":
       return z.record(z.string(), { invalid_type_error: invalidMsg });
 
+    case "location":
+      return z.object({
+        latitude: z.number().finite().min(-90).max(90),
+        longitude: z.number().finite().min(-180).max(180),
+      }, { invalid_type_error: invalidMsg }).strict();
+
     case "date_range":
       return z.object({ start: z.string(), end: z.string() }, { invalid_type_error: invalidMsg });
+
+    case "date":
+    case "time":
+    case "date_time": {
+      const answer = z.string({ invalid_type_error: invalidMsg });
+      if (!field.includeEnd) return answer;
+      const validPart = (value: string) => {
+        if (field.type === "date") return dateAnswer.safeParse(value).success;
+        if (field.type === "time") return timeAnswer.safeParse(value).success;
+        const parts = value.split("T");
+        return parts.length === 2 && dateAnswer.safeParse(parts[0]).success && timeAnswer.safeParse(parts[1]).success;
+      };
+      const part = answer.refine(validPart, invalidMsg);
+      return z.object({ start: part, end: part }, { invalid_type_error: invalidMsg })
+        .refine(({ start, end }) => field.type === "time" || end >= start, `The end must be on or after the start for ${field.label}`);
+    }
 
     case "file_upload":
     case "image_upload": {
@@ -204,12 +258,14 @@ export function validateVisibleFormAnswers(
   if (!answers || typeof answers !== "object" || Array.isArray(answers)) {
     return { error: "Answers must be an object" };
   }
-  const record = answers as Record<string, unknown>;
+  const submitted = answers as Record<string, unknown>;
   const fields = schema.fields.filter(isInputField);
   const ids = new Set(schema.fields.map((f) => f.id));
-  if (Object.keys(record).some((id) => !ids.has(id))) {
+  if (Object.keys(submitted).some((id) => !ids.has(id))) {
     return { error: "The submission includes a field that is not on this form" };
   }
+  const incompleteIds = new Set(schema.fields.filter(isFieldIncomplete).map((field) => field.id));
+  const record = Object.fromEntries(Object.entries(submitted).filter(([id]) => !incompleteIds.has(id)));
 
   const pages = schema.pages?.length ? schema.pages : [{ id: "default", index: 0 }];
   const visited = new Set<number>();

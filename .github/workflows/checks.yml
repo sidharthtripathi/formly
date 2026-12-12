@@ -33,13 +33,13 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
-      - run: npx prisma generate --schema apps/web/prisma/schema.prisma
-      - run: npx prisma migrate deploy --schema apps/web/prisma/schema.prisma
-      - run: npm run typecheck --workspace @formly/web
-      - run: npm run lint --workspace @formly/web
-      - run: npm run build --workspace @formly/web
+      - run: npx prisma generate --schema apps/app/prisma/schema.prisma
+      - run: npx prisma migrate deploy --schema apps/app/prisma/schema.prisma
+      - run: npm run typecheck --workspace @formly/app
+      - run: npm run lint --workspace @formly/app
+      - run: npm run build --workspace @formly/app
       - run: npx playwright install --with-deps chromium
-      - run: npm run test:e2e --workspace @formly/web
+      - run: npm run test:e2e --workspace @formly/app
         env:
           FORMLY_TEST_MANAGED_SERVER: "1"
           FORMLY_TEST_PRODUCTION: "1"

@@ -7,14 +7,18 @@
     "packages/*"
   ],
   "scripts": {
-    "dev": "npm run dev --workspace @formly/web",
-    "build": "npm run build --workspace @formly/web",
-    "lint": "npm run lint --workspace @formly/web",
-    "db:push": "prisma db push --schema apps/web/prisma/schema.prisma",
-    "db:migrate": "prisma migrate deploy --schema apps/web/prisma/schema.prisma",
-    "db:studio": "prisma studio --schema apps/web/prisma/schema.prisma",
+    "dev": "turbo run dev --filter=@formly/app --filter=@formly/website --env-mode=loose --ui=stream",
+    "dev:app": "npm run dev --workspace @formly/app --",
+    "dev:website": "npm run dev --workspace @formly/website --",
+    "dev:web": "npm run dev:app --",
+    "dev:landing": "npm run dev:website --",
+    "build": "npm run build --workspace @formly/app",
+    "lint": "npm run lint --workspace @formly/app",
+    "db:push": "prisma db push --schema apps/app/prisma/schema.prisma",
+    "db:migrate": "prisma migrate deploy --schema apps/app/prisma/schema.prisma",
+    "db:studio": "prisma studio --schema apps/app/prisma/schema.prisma",
     "format": "prettier --write \"**/*.{ts,tsx,md}\"",
-    "db:generate": "prisma generate --schema apps/web/prisma/schema.prisma"
+    "db:generate": "prisma generate --schema apps/app/prisma/schema.prisma"
   },
   "devDependencies": {
     "prettier": "^3.3.0",

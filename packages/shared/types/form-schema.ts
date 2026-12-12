@@ -5,12 +5,23 @@ export type FieldType =
   | 'date' | 'time' | 'date_time' | 'date_range'
   | 'file_upload' | 'image_upload' | 'signature'
   | 'section_header' | 'statement' | 'page_break'
-  | 'matrix' | 'slider' | 'address' | 'hidden_field' | 'calculated_field';
+  | 'matrix' | 'slider' | 'address' | 'location' | 'hidden_field' | 'calculated_field';
+
+export interface LocationAnswer {
+  latitude: number;
+  longitude: number;
+}
 
 export interface FieldOption {
   id: string;
   label: string;
   value: string;
+}
+
+export interface FieldMedia {
+  id: string;
+  fileName: string;
+  alt?: string;
 }
 
 export interface ConditionalRule {
@@ -27,10 +38,14 @@ export interface FormField {
   label: string;
   placeholder?: string;
   helpText?: string;
+  showDescription?: boolean;
+  media?: FieldMedia | FieldMedia[];
   required: boolean;
   pageIndex: number;
   order: number;
   options?: FieldOption[];
+  maxSelections?: number;
+  includeEnd?: boolean;
   validation?: {
     min?: number;
     max?: number;
@@ -56,6 +71,16 @@ export interface FormPage {
   index: number;
   title?: string;
   description?: string;
+  showHeader?: boolean;
+  banner?: FieldMedia;
+  header?: PageHeading;
+}
+
+export interface PageHeading {
+  title?: string;
+  description?: string;
+  showDescription?: boolean;
+  banner?: FieldMedia;
 }
 
 export interface UploadedFileMeta {

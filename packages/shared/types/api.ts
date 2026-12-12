@@ -1,11 +1,4 @@
-export type FieldType =
-  | 'short_text' | 'long_text' | 'email' | 'phone' | 'url' | 'number' | 'password'
-  | 'single_choice' | 'multiple_choice' | 'dropdown' | 'multi_select_dropdown'
-  | 'yes_no' | 'rating' | 'nps' | 'likert_scale' | 'ranking'
-  | 'date' | 'time' | 'date_time' | 'date_range'
-  | 'file_upload' | 'image_upload' | 'signature'
-  | 'section_header' | 'statement' | 'page_break'
-  | 'matrix' | 'slider' | 'address' | 'hidden_field' | 'calculated_field';
+export type { FieldType } from './form-schema';
 
 export type Plan = 'FREE' | 'PRO';
 export type FormAccessMode = 'ANONYMOUS' | 'EMAIL_OTP' | 'AUTHENTICATED';

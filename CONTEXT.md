@@ -4,7 +4,7 @@
 
 Formly is an AI-first form builder platform where users create forms using natural language prompts. Built as a **Turborepo monorepo** with:
 
-- **Frontend**: Next.js 15 (App Router) at `apps/web`
+- **Frontend**: Next.js 15 (App Router) at `apps/app`
 - **Backend**: Express.js API at `apps/server`
 - **Shared**: Types and DB schema at `packages/shared`
 - **Database**: PostgreSQL (Docker)

@@ -147,7 +147,7 @@ Formly must support all standard field types the AI can generate and the user ca
 │                      Turborepo Monorepo                   │
 │                                                          │
 │  ┌─────────────────┐       ┌──────────────────────────┐  │
-│  │  apps/web        │       │  apps/server              │  │
+│  │  apps/app        │       │  apps/server              │  │
 │  │  Next.js 15      │◄─────►│  Express + Node.js         │  │
 │  │  App Router      │  HTTP │  REST + SSE               │  │
 │  │  NextAuth.js v5  │       │  Anthropic SDK (MiniMax)  │  │
@@ -1275,7 +1275,7 @@ router.get('/generate', async (req, res) => {
 ### Frontend SSE Consumption
 
 ```typescript
-// apps/web/hooks/useAI.ts
+// apps/app/hooks/useAI.ts
 export function useFormGeneration(formId: string) {
   const generate = useCallback(async (prompt: string) => {
     const params = new URLSearchParams({ prompt });
@@ -1410,7 +1410,7 @@ interface FormStore {
 ### API Client (Express fetch wrapper)
 
 ```typescript
-// apps/web/lib/api-helpers.ts
+// apps/app/lib/api-helpers.ts
 export async function authedFetch<T = unknown>(
   endpoint: string,
   options: RequestInit = {}
@@ -1513,7 +1513,7 @@ services:
   web:
     build:
       context: .
-      dockerfile: apps/web/Dockerfile
+      dockerfile: apps/app/Dockerfile
     restart: unless-stopped
     env_file: .env
     depends_on:
@@ -1548,14 +1548,14 @@ services:
 
 ### Multi-Stage Dockerfile (Root)
 
-The root `Dockerfile` builds both `apps/web` and `apps/server` using Turbo:
+The root `Dockerfile` builds both `apps/app` and `apps/server` using Turbo:
 
 ```dockerfile
 # Multi-stage build for both apps
 FROM node:20-alpine AS builder
 WORKDIR /app
 COPY package.json package-lock.json* ./
-COPY apps/web/package.json apps/web/
+COPY apps/app/package.json apps/app/
 COPY apps/server/package.json apps/server/
 COPY packages/shared/package.json packages/shared/
 RUN npm ci
@@ -1565,9 +1565,9 @@ RUN npm run build
 # Web runtime stage
 FROM node:20-alpine AS web
 COPY --from=builder /app/node_modules ./node_modules
-COPY --from=builder /app/apps/web/.next ./.next
-COPY --from=builder /app/apps/web/public ./public
-COPY --from=builder /app/apps/web/package.json ./package.json
+COPY --from=builder /app/apps/app/.next ./.next
+COPY --from=builder /app/apps/app/public ./public
+COPY --from=builder /app/apps/app/package.json ./package.json
 COPY --from=builder /app/packages ./packages
 ENV NODE_ENV=production
 EXPOSE 3000
@@ -1586,7 +1586,7 @@ CMD ["node", "dist/index.js"]
 
 ### Vercel Deployment
 
-- `apps/web` → Vercel project (Next.js)
+- `apps/app` → Vercel project (Next.js)
 - `apps/server` → Railway or fly.io (Node.js, Express with Docker)
 - PostgreSQL → Neon (managed Postgres) or self-hosted on Railway
 

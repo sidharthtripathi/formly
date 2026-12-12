@@ -2,6 +2,6 @@
 set -euo pipefail
 cd /app
 npm ci
-npx prisma generate --schema apps/web/prisma/schema.prisma
-npx prisma migrate deploy --schema apps/web/prisma/schema.prisma
-exec npm run dev --workspace @formly/web -- --hostname 0.0.0.0 --port 3000
+npx prisma generate --schema apps/app/prisma/schema.prisma
+npx prisma migrate deploy --schema apps/app/prisma/schema.prisma
+exec npm run dev --workspace @formly/app -- --hostname 0.0.0.0 --port 3000
