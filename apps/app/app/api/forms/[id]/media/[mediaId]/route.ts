@@ -4,7 +4,6 @@ import { isFieldIncomplete } from "@formly/shared/utils";
 import { prisma } from "@/lib/db-server";
 import { fieldMediaCookie, fieldMediaStorageKey, getFieldMediaItems, getFieldMediaMime } from "@/lib/forms/field-media";
 import { formAvailability } from "@/lib/forms/public";
-import { getPageHeading } from "@/lib/forms/page-header";
 import { auth } from "@/lib/auth";
 import { verifyOtpVerificationToken } from "@/lib/otp";
 
@@ -21,8 +20,7 @@ export async function GET(request: Request, { params }: Context) {
   });
   if (!form) return new Response(null, { status: 404 });
   const schema = form.schema as unknown as FormSchema;
-  const isReferenced = schema.fields?.some((field) => getFieldMediaItems(field.media).some((media) => media.id === mediaId) && !isFieldIncomplete(field)) ||
-    schema.pages?.some((page) => getPageHeading(page).banner?.id === mediaId);
+  const isReferenced = schema.fields?.some((field) => getFieldMediaItems(field.media).some((media) => media.id === mediaId) && !isFieldIncomplete(field));
   const isPublic = form.isPublished && formAvailability(form, schema.settings) === "published" && isReferenced;
 
   if (!isPublic || form.accessMode !== "ANONYMOUS") {

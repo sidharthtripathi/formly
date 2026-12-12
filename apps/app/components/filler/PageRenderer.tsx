@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import type { FormSchema } from "@formly/shared/types/form-schema";
 import { useSubmitResponse } from "@/hooks/useResponses";
 import { getPageJump, isFieldVisible, isInputField, validateField } from "@/lib/forms/answers";
+import { cn } from "@/lib/utils";
 import { ChevronLeft, ChevronRight, Check } from "lucide-react";
 
 interface PageRendererProps {
@@ -15,9 +16,18 @@ interface PageRendererProps {
   formId: string;
   preview?: boolean;
   otpVerificationToken?: string;
+  selectedFieldId?: string | null;
+  onFieldSelect?: (fieldId: string) => void;
 }
 
-export function PageRenderer({ schema, formId, preview = false, otpVerificationToken }: PageRendererProps) {
+export function PageRenderer({
+  schema,
+  formId,
+  preview = false,
+  otpVerificationToken,
+  selectedFieldId,
+  onFieldSelect,
+}: PageRendererProps) {
   const [currentPage, setCurrentPage] = useState(0);
   const [previousPages, setPreviousPages] = useState<number[]>([]);
   const [answers, setAnswers] = useState<Record<string, unknown>>({});
@@ -112,10 +122,10 @@ export function PageRenderer({ schema, formId, preview = false, otpVerificationT
         <ProgressBar current={currentPage + 1} total={totalPages} />
       )}
 
-      <PageHeader page={pages[currentPage]} formId={formId} />
+      <PageHeader page={pages[currentPage]} />
       <div className="space-y-6">
-        {visibleFields.map((field) => (
-          <div key={field.id}>
+        {visibleFields.map((field) => {
+          const rendered = (
             <FieldRenderer
               field={field}
               formId={formId}
@@ -123,8 +133,26 @@ export function PageRenderer({ schema, formId, preview = false, otpVerificationT
               onChange={(val) => handleFieldChange(field.id, val)}
               error={errors[field.id]}
             />
-          </div>
-        ))}
+          );
+          if (!onFieldSelect) return <div key={field.id}>{rendered}</div>;
+          const isSelected = field.id === selectedFieldId;
+          return (
+            <div
+              key={field.id}
+              data-preview-field
+              className={cn(
+                "rounded-lg transition-all cursor-pointer hover:bg-muted/50",
+                isSelected && "ring-2 ring-primary ring-offset-2",
+              )}
+              onClick={(event) => {
+                event.stopPropagation();
+                onFieldSelect(field.id);
+              }}
+            >
+              <div inert>{rendered}</div>
+            </div>
+          );
+        })}
       </div>
 
       {errors._submit && (

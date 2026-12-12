@@ -57,6 +57,8 @@ export function FormPreview({
               schema={schema}
               formId="preview"
               preview
+              selectedFieldId={selectedFieldId}
+              onFieldSelect={onFieldClick && !isLocked ? onFieldClick : undefined}
             />
           </div>
         </div>
@@ -83,17 +85,20 @@ export function FormPreview({
           <div className="space-y-6">
             {visibleFields.map((field) => {
               const isSelected = field.id === selectedFieldId;
+              const isSelectable = Boolean(onFieldClick) && !isLocked;
 
               return (
                 <div
                   key={field.id}
+                  data-preview-field
                   className={cn(
                     "group relative rounded-lg transition-all",
                     isSelected && "ring-2 ring-primary ring-offset-2",
-                    isEditable && !isLocked && "cursor-pointer hover:bg-muted/50"
+                    isSelectable && "cursor-pointer hover:bg-muted/50"
                   )}
-                  onClick={() => {
-                    if (isEditable && !isLocked && onFieldClick) {
+                  onClick={(e) => {
+                    if (isSelectable && onFieldClick) {
+                      e.stopPropagation();
                       onFieldClick(field.id);
                     }
                   }}

@@ -7,6 +7,5 @@ export function getPageHeading(page: FormPage): PageHeading {
     title: page.title,
     description: page.description,
     showDescription: Boolean(page.description?.trim()),
-    banner: page.banner,
   };
 }

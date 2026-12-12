@@ -32,7 +32,12 @@ export function SplitEditor({ initialMessage, isLocked = false, generationError 
       </div>
 
       {/* Live Preview */}
-      <div className="relative min-w-0 flex-1 overflow-auto bg-muted/30">
+      <div
+        className="relative min-w-0 flex-1 overflow-auto bg-muted/30"
+        onClick={() => {
+          if (selectedFieldId && !isLocked && !isGenerating) selectField(null);
+        }}
+      >
         {pendingAiSnapshot && !isGenerating && (
           <div className="sticky top-3 z-40 mx-auto max-w-md px-4">
             <div className="flex items-center justify-between gap-3 rounded-lg border bg-background/95 px-3 py-2 shadow-md backdrop-blur">
@@ -53,7 +58,7 @@ export function SplitEditor({ initialMessage, isLocked = false, generationError 
 
         <FormPreview
           schema={schema}
-          onFieldClick={(fieldId) => selectField(fieldId)}
+          onFieldClick={(fieldId) => selectField(selectedFieldId === fieldId ? null : fieldId)}
           selectedFieldId={selectedFieldId}
           isEditable={false}
           isLocked={isLocked || isGenerating}

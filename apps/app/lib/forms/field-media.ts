@@ -17,7 +17,6 @@ const fieldMediaTypes = {
 } as const;
 
 export const FIELD_MEDIA_ACCEPT = Object.values(fieldMediaTypes).join(",");
-export const PAGE_BANNER_ACCEPT = Object.values(fieldMediaTypes).filter((mime) => mime.startsWith("image/")).join(",");
 export const FIELD_MEDIA_ID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\.[a-z0-9]{2,4}$/;
 
 export function getFieldMediaItems(media: FormField["media"]) {

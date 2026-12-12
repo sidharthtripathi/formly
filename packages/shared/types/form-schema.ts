@@ -72,7 +72,6 @@ export interface FormPage {
   title?: string;
   description?: string;
   showHeader?: boolean;
-  banner?: FieldMedia;
   header?: PageHeading;
 }
 
@@ -80,7 +79,6 @@ export interface PageHeading {
   title?: string;
   description?: string;
   showDescription?: boolean;
-  banner?: FieldMedia;
 }
 
 export interface UploadedFileMeta {

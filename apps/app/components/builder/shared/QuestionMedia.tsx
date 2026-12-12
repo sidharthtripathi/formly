@@ -9,12 +9,11 @@ import { cn } from "@/lib/utils";
 
 export const FieldMediaFormContext = createContext("");
 
-export function QuestionMedia({ media, formId, readOnly, onRemove, banner = false }: {
+export function QuestionMedia({ media, formId, readOnly, onRemove }: {
   media: FieldMedia;
   formId?: string;
   readOnly?: boolean;
   onRemove?: () => void;
-  banner?: boolean;
 }) {
   const builderFormId = useContext(FieldMediaFormContext);
   const id = builderFormId || formId;
@@ -28,15 +27,14 @@ export function QuestionMedia({ media, formId, readOnly, onRemove, banner = fals
   if (isImage) {
     // Uploaded media is private and its dimensions are available after the browser loads it.
     // eslint-disable-next-line @next/next/no-img-element
-    content = <img src={src} alt={media.alt ?? media.fileName} className={cn("block rounded-lg",
-      banner ? "aspect-[3/1] w-full object-cover" : "h-auto max-h-[32rem] max-w-full object-contain")} />;
+    content = <img src={src} alt={media.alt ?? media.fileName} className="block h-auto max-h-[32rem] max-w-full rounded-lg object-contain" />;
   } else if (isVideo) {
     content = <video src={src} aria-label={media.fileName} className="block max-h-[32rem] w-full rounded-lg bg-black" controls playsInline preload="metadata" />;
   } else {
     content = <audio src={src} aria-label={media.fileName} className="block w-full" controls preload="metadata" />;
   }
   return (
-    <div className={cn("relative max-w-full", isImage && !banner && "w-fit", onRemove && "min-h-7 min-w-7")}>
+    <div className={cn("relative max-w-full", isImage && "w-fit", onRemove && "min-h-7 min-w-7")}>
       <div inert={readOnly && !isImage}>{content}</div>
       {onRemove && (
         <Button type="button" variant="outline" size="icon-sm" aria-label={`Remove ${media.fileName}`}

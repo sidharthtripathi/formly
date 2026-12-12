@@ -18,6 +18,7 @@ interface Message {
   id: string;
   role: "user" | "assistant";
   content: string;
+  targetLabel?: string;
   timestamp: Date;
 }
 
@@ -37,7 +38,7 @@ export function PromptPanel({ initialMessage, isLocked = false, generationError 
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages]);
 
-  const taggedFields = selectedFieldId ? [selectedFieldId] : [];
+  const selectedField = selectedFieldId ? schema?.fields.find((f) => f.id === selectedFieldId) : undefined;
 
   const handleSend = () => {
     if (!input.trim() || isGenerating) return;
@@ -48,11 +49,12 @@ export function PromptPanel({ initialMessage, isLocked = false, generationError 
       id: crypto.randomUUID(),
       role: "user",
       content: input,
+      targetLabel: selectedField ? selectedField.label : undefined,
       timestamp: new Date(),
     };
     setMessages((prev) => [...prev, userMessage]);
 
-    modify(input, schema, taggedFields.join(","));
+    modify(input, schema, selectedField?.id ?? "");
     setInput("");
     selectField(null);
   };
@@ -70,8 +72,7 @@ export function PromptPanel({ initialMessage, isLocked = false, generationError 
       <div className="flex-1 overflow-auto p-4 space-y-4">
         {messages.length === 0 && !isLocked && (
           <div className="text-center text-muted-foreground text-sm mt-20">
-            <p>Describe your form or click on fields to modify them.</p>
-            <p className="mt-2">Use @fieldname to target specific fields.</p>
+            <p>Describe changes for the entire form, or click a field in the preview to target only that field.</p>
           </div>
         )}
         {messages.map((msg) => (
@@ -102,6 +103,11 @@ export function PromptPanel({ initialMessage, isLocked = false, generationError 
                     minute: "2-digit",
                   })}
                 </span>
+                {msg.role === "user" && msg.targetLabel && (
+                  <span className="ml-1 rounded bg-primary-foreground/15 px-1.5 py-0.5 text-[10px]">
+                    {msg.targetLabel}
+                  </span>
+                )}
               </div>
               <p className="whitespace-pre-wrap">{msg.content}</p>
             </div>
@@ -123,27 +129,27 @@ export function PromptPanel({ initialMessage, isLocked = false, generationError 
         <div ref={messagesEndRef} />
       </div>
 
-      {/* Tagged Fields */}
-      {taggedFields.length > 0 && (
-        <div className="px-4 py-2 border-t flex flex-wrap gap-1">
-          {taggedFields.map((fieldId) => {
-            const field = schema?.fields.find((f) => f.id === fieldId);
-            if (!field) return null;
-            return (
-              <span
-                key={fieldId}
-                className="inline-flex items-center gap-1 px-2 py-1 bg-primary/10 text-primary rounded text-xs"
+      {/* Prompt Scope */}
+      {schema && (
+        <div className="px-4 py-2 border-t flex items-center justify-between gap-2 text-xs">
+          <span className="text-muted-foreground shrink-0">Target:</span>
+          {selectedField ? (
+            <span className="inline-flex items-center gap-1 px-2 py-0.5 bg-primary/10 text-primary rounded font-medium min-w-0">
+              <span className="truncate">{selectedField.label}</span>
+              <button
+                type="button"
+                aria-label="Clear selected field"
+                onClick={() => selectField(null)}
+                className="hover:text-primary/70 shrink-0"
               >
-                @{field.label}
-                <button
-                  onClick={() => selectField(null)}
-                  className="hover:text-primary/70"
-                >
-                  <X className="w-3 h-3" />
-                </button>
-              </span>
-            );
-          })}
+                <X className="w-3 h-3" />
+              </button>
+            </span>
+          ) : (
+            <span className="text-foreground font-medium truncate">
+              Entire form
+            </span>
+          )}
         </div>
       )}
 
@@ -168,9 +174,11 @@ export function PromptPanel({ initialMessage, isLocked = false, generationError 
             onChange={(e) => setInput(e.target.value)}
             onKeyDown={handleKeyDown}
             placeholder={
-              canUseAI
-                ? "Describe changes or click a field to tag it..."
-                : "Credits exhausted"
+              !canUseAI
+                ? "Credits exhausted"
+                : selectedField
+                  ? `Describe changes for "${selectedField.label}"...`
+                  : "Describe changes for the entire form..."
             }
             disabled={!canUseAI || isGenerating || isLocked}
             className="flex-1 min-w-0 min-h-[60px] resize-none rounded-md border border-input bg-background px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"

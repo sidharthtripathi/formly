@@ -2,20 +2,24 @@
 
 import { useState } from "react";
 import type { FormResponse } from "@formly/shared/types/api";
-import { useParams } from "next/navigation";
+import { useParams, useSearchParams } from "next/navigation";
 import { useResponses, useExportResponses } from "@/hooks/useResponses";
 import { useForm } from "@/hooks/useForms";
+import { AnalyticsWorkspace } from "@/components/analytics/AnalyticsWorkspace";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { motion, AnimatePresence } from "framer-motion";
-import { ArrowLeft, Download, ChevronLeft, ChevronRight, Search, X, MessageSquare, Star } from "lucide-react";
+import { ArrowLeft, Download, ChevronLeft, ChevronRight, Search, X, MessageSquare, Sparkles, Star } from "lucide-react";
 import Link from "next/link";
-import { cn } from "@/lib/utils";
 
 export default function ResponsesPage() {
   const params = useParams();
+  const searchParams = useSearchParams();
   const formId = params.formId as string;
+  const [tabOverride, setTabOverride] = useState<"responses" | "analysis" | null>(null);
+  const activeTab = tabOverride ?? (searchParams.get("tab") === "analysis" ? "analysis" : "responses");
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState("");
   const [selectedResponse, setSelectedResponse] = useState<FormResponse | null>(null);
@@ -72,141 +76,154 @@ export default function ResponsesPage() {
         </Button>
       </motion.div>
 
-      {/* Filters */}
-      <motion.div
-        initial={{ y: -10, opacity: 0 }}
-        animate={{ y: 0, opacity: 1 }}
-        transition={{ duration: 0.3, delay: 0.1 }}
-        className="flex gap-4 mb-6"
+      {/* Responses & AI Analysis Tabs */}
+      <Tabs
+        value={activeTab}
+        onValueChange={(value) => setTabOverride(value === "analysis" ? "analysis" : "responses")}
+        className="space-y-6"
       >
-        <div className="relative flex-1 max-w-sm">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-          <Input
-            placeholder="Search this page…"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            className="pl-10"
-          />
-        </div>
+        <TabsList>
+          <TabsTrigger value="responses">
+            <MessageSquare className="w-4 h-4" />
+            Responses
+          </TabsTrigger>
+          <TabsTrigger value="analysis">
+            <Sparkles className="w-4 h-4" />
+            AI Analysis
+          </TabsTrigger>
+        </TabsList>
 
-      </motion.div>
+        <TabsContent value="responses" className="space-y-6">
+          {/* Filters */}
+          <div className="flex gap-4">
+            <div className="relative flex-1 max-w-sm">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+              <Input
+                placeholder="Search this page…"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                className="pl-10"
+              />
+            </div>
+          </div>
 
-      {/* Responses Table */}
-      <motion.div
-        initial={{ y: 20, opacity: 0 }}
-        animate={{ y: 0, opacity: 1 }}
-        transition={{ duration: 0.3, delay: 0.2 }}
-      >
-        <Card>
-          <CardContent className="p-0">
-            {isLoading ? (
-              <div className="p-8 text-center text-muted-foreground">
-                Loading responses...
-              </div>
-            ) : responses.length === 0 ? (
-              <div className="p-8 text-center text-muted-foreground">
-                <MessageSquare className="w-12 h-12 mx-auto mb-4 opacity-50" />
-                <p className="text-lg font-medium mb-2">No responses yet</p>
-                <p>Share your form to start collecting responses.</p>
-              </div>
-            ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full">
-                  <thead>
-                    <tr className="border-b bg-muted/50">
-                      <th className="px-4 py-3 text-left text-xs font-medium text-muted-foreground uppercase tracking-wider w-12">#</th>
-                      <th className="px-4 py-3 text-left text-xs font-medium text-muted-foreground uppercase tracking-wider">Submitted</th>
-                      {schemaFields.slice(0, 4).map((field) => (
-                        <th key={field.id} className="px-4 py-3 text-left text-xs font-medium text-muted-foreground uppercase tracking-wider">
-                          {field.label}
-                        </th>
-                      ))}
-                      {schemaFields.length > 4 && (
-                        <th className="px-4 py-3 text-left text-xs font-medium text-muted-foreground uppercase tracking-wider">
-                          +{schemaFields.length - 4} more
-                        </th>
-                      )}
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y">
-                    {responses.map((response, idx: number) => (
-                      <motion.tr
-                        key={response.id}
-                        initial={{ opacity: 0, x: -10 }}
-                        animate={{ opacity: 1, x: 0 }}
-                        transition={{ delay: idx * 0.03 }}
-                        className="hover:bg-muted/50 cursor-pointer transition-colors"
-                        onClick={() => setSelectedResponse(response)}
-                      >
-                        <td className="px-4 py-3 text-sm text-muted-foreground">
-                          {(page - 1) * 20 + idx + 1}
-                        </td>
-                        <td className="px-4 py-3 text-sm">
-                          {new Date(response.submittedAt).toLocaleDateString()}
-                        </td>
-                        {schemaFields.slice(0, 4).map((field) => {
-                          const answer = response.answers?.[field.id];
-                          const displayValue = formatAnswer(answer);
-                          if (field.type === "rating") {
+          {/* Responses Table */}
+          <Card>
+            <CardContent className="p-0">
+              {isLoading ? (
+                <div className="p-8 text-center text-muted-foreground">
+                  Loading responses...
+                </div>
+              ) : responses.length === 0 ? (
+                <div className="p-8 text-center text-muted-foreground">
+                  <MessageSquare className="w-12 h-12 mx-auto mb-4 opacity-50" />
+                  <p className="text-lg font-medium mb-2">No responses yet</p>
+                  <p>Share your form to start collecting responses.</p>
+                </div>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="w-full">
+                    <thead>
+                      <tr className="border-b bg-muted/50">
+                        <th className="px-4 py-3 text-left text-xs font-medium text-muted-foreground uppercase tracking-wider w-12">#</th>
+                        <th className="px-4 py-3 text-left text-xs font-medium text-muted-foreground uppercase tracking-wider">Submitted</th>
+                        {schemaFields.slice(0, 4).map((field) => (
+                          <th key={field.id} className="px-4 py-3 text-left text-xs font-medium text-muted-foreground uppercase tracking-wider">
+                            {field.label}
+                          </th>
+                        ))}
+                        {schemaFields.length > 4 && (
+                          <th className="px-4 py-3 text-left text-xs font-medium text-muted-foreground uppercase tracking-wider">
+                            +{schemaFields.length - 4} more
+                          </th>
+                        )}
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y">
+                      {responses.map((response, idx: number) => (
+                        <motion.tr
+                          key={response.id}
+                          initial={{ opacity: 0, x: -10 }}
+                          animate={{ opacity: 1, x: 0 }}
+                          transition={{ delay: idx * 0.03 }}
+                          className="hover:bg-muted/50 cursor-pointer transition-colors"
+                          onClick={() => setSelectedResponse(response)}
+                        >
+                          <td className="px-4 py-3 text-sm text-muted-foreground">
+                            {(page - 1) * 20 + idx + 1}
+                          </td>
+                          <td className="px-4 py-3 text-sm">
+                            {new Date(response.submittedAt).toLocaleDateString()}
+                          </td>
+                          {schemaFields.slice(0, 4).map((field) => {
+                            const answer = response.answers?.[field.id];
+                            const displayValue = formatAnswer(answer);
+                            if (field.type === "rating") {
+                              return (
+                                <td key={field.id} className="px-4 py-3 text-sm truncate max-w-[200px]">
+                                  <div className="flex items-center gap-1">
+                                    <Star className="w-4 h-4 text-primary fill-primary" />
+                                    <span>{displayValue}</span>
+                                  </div>
+                                </td>
+                              );
+                            }
                             return (
                               <td key={field.id} className="px-4 py-3 text-sm truncate max-w-[200px]">
-                                <div className="flex items-center gap-1">
-                                  <Star className="w-4 h-4 text-primary fill-primary" />
-                                  <span>{displayValue}</span>
-                                </div>
+                                {displayValue}
                               </td>
                             );
-                          }
-                          return (
-                            <td key={field.id} className="px-4 py-3 text-sm truncate max-w-[200px]">
-                              {displayValue}
-                            </td>
-                          );
-                        })}
-                        {schemaFields.length > 4 && <td className="px-4 py-3 text-sm text-muted-foreground">...</td>}
-                      </motion.tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </CardContent>
-        </Card>
-      </motion.div>
+                          })}
+                          {schemaFields.length > 4 && <td className="px-4 py-3 text-sm text-muted-foreground">...</td>}
+                        </motion.tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </CardContent>
+          </Card>
 
-      {/* Pagination */}
-      {totalPages > 1 && (
-        <motion.div
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          transition={{ delay: 0.3 }}
-          className="flex items-center justify-between mt-4"
-        >
-          <p className="text-sm text-muted-foreground">
-            Page {page} of {totalPages}
-          </p>
-          <div className="flex gap-2">
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => setPage((p) => Math.max(1, p - 1))}
-              disabled={page === 1}
-            >
-              <ChevronLeft className="w-4 h-4 mr-1" />
-              Previous
-            </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-              disabled={page === totalPages}
-            >
-              Next
-              <ChevronRight className="w-4 h-4 ml-1" />
-            </Button>
+          {/* Pagination */}
+          {totalPages > 1 && (
+            <div className="flex items-center justify-between">
+              <p className="text-sm text-muted-foreground">
+                Page {page} of {totalPages}
+              </p>
+              <div className="flex gap-2">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setPage((p) => Math.max(1, p - 1))}
+                  disabled={page === 1}
+                >
+                  <ChevronLeft className="w-4 h-4 mr-1" />
+                  Previous
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                  disabled={page === totalPages}
+                >
+                  Next
+                  <ChevronRight className="w-4 h-4 ml-1" />
+                </Button>
+              </div>
+            </div>
+          )}
+        </TabsContent>
+
+        <TabsContent value="analysis">
+          <div className="flex min-h-[34rem] h-[calc(100dvh-14rem)] flex-col overflow-hidden rounded-xl border bg-background">
+            <AnalyticsWorkspace
+              formId={formId}
+              formTitle={formData?.title}
+              domainProfile={formData?.domainProfile}
+            />
           </div>
-        </motion.div>
-      )}
+        </TabsContent>
+      </Tabs>
 
       {/* Response Detail Drawer */}
       <AnimatePresence>

@@ -2,7 +2,7 @@ import { streamObject } from "ai";
 import { z } from "zod";
 import { json } from "@/lib/http";
 import { loadFormAccess } from "@/lib/forms/access";
-import { editOutput } from "@/lib/ai/forms";
+import { buildEditSystemPrompt, editOutput } from "@/lib/ai/forms";
 import { aiFailure, authorizeAi } from "@/lib/ai/request";
 import { FORM_AI_MAX_OUTPUT_TOKENS, getFallbackModel, getPrimaryModel } from "@/lib/ai/router";
 import { formSchemaInput } from "@/lib/forms/validate";
@@ -31,8 +31,7 @@ export async function POST(
   }
 
   const { prompt, currentSchema, selectedFieldIds } = parsed.data;
-  const system =
-    "Edit the form using only the requested changes. Use existing IDs for updates and removals. For new fields use unique keys and zero-based page indexes. Set unchanged title and description to null. Use empty lists for operations that aren't needed. Remove a field only when explicitly requested. Select conditions by field ID or by new field key.";
+  const system = buildEditSystemPrompt(selectedFieldIds);
   const promptPayload = JSON.stringify({ request: prompt, selectedFieldIds, current: currentSchema });
   const abortSignal = AbortSignal.any([request.signal, AbortSignal.timeout(60000)]);
 

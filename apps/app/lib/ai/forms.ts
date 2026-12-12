@@ -95,14 +95,23 @@ export async function generateForm(prompt: string, signal: AbortSignal): Promise
   return schema;
 }
 
+export function buildEditSystemPrompt(selected: string[]): string {
+  const base = "Edit the form using only the requested changes. Use existing IDs for updates and removals. For new fields use unique keys and zero-based page indexes. Set unchanged title and description to null. Use empty lists for operations that aren't needed. Remove a field only when explicitly requested. Select conditions by field ID or by new field key.";
+  return selected.length
+    ? `${base} Target ONLY the field IDs in selectedFieldIds: do not change the form title, description, pages, or any other fields (set title and description to null, and keep addPages and addFields empty).`
+    : `${base} No field is selected, so apply the request across the entire form as needed.`;
+}
+
 export function applyEditPatch(
   current: FormSchema,
   output: z.infer<typeof editOutput>,
   selected: string[] = []
 ): FormSchema {
   const schema = structuredClone(current);
-  if (output.title !== null) schema.title = output.title;
-  if (output.description !== null) schema.description = output.description;
+  if (!selected.length) {
+    if (output.title !== null) schema.title = output.title;
+    if (output.description !== null) schema.description = output.description;
+  }
   const getField = (id: string): FormField => {
     const result = schema.fields.find((item) => item.id === id);
     if (!result || (selected.length && !selected.includes(id))) throw new Error("Invalid edit target");
@@ -121,7 +130,11 @@ export function applyEditPatch(
   for (const item of schema.fields) {
     if (item.conditions) item.conditions = item.conditions.filter((rule) => !output.removeFields.includes(rule.fieldId));
   }
-  for (const title of output.addPages) schema.pages.push({ id: randomUUID(), index: schema.pages.length, title });
+  if (selected.length) {
+    if (output.addPages.length || output.addFields.length) throw new Error("Invalid edit target");
+  } else {
+    for (const title of output.addPages) schema.pages.push({ id: randomUUID(), index: schema.pages.length, title });
+  }
   if (selected.length && output.conditions.some((rule) => schema.fields.some((item) =>
     item.id === rule.targetKey && !selected.includes(item.id)
   ))) throw new Error("Invalid condition target");
@@ -134,7 +147,7 @@ export async function editForm(prompt: string, current: FormSchema, selected: st
     generateText({
       model,
       output: Output.object({ schema: editOutput }),
-      system: "Edit the form using only the requested changes. Use existing IDs for updates and removals. For new fields use unique keys and zero-based page indexes. Set unchanged title and description to null. Use empty lists for operations that aren't needed. Remove a field only when explicitly requested. Select conditions by field ID or by new field key.",
+      system: buildEditSystemPrompt(selected),
       prompt: JSON.stringify({ request: prompt, selectedFieldIds: selected, current }),
       abortSignal: signal,
       maxRetries: 0,

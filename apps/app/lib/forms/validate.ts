@@ -8,7 +8,6 @@ const fieldMediaInput = z.object({
   fileName: z.string().min(1).max(180),
   alt: z.string().max(300).optional(),
 });
-const pageBannerInput = fieldMediaInput.refine((media) => getFieldMediaMime(media.id)?.startsWith("image/"), "Choose an image for the page banner.");
 
 const fieldSchema = z
   .object({
@@ -33,12 +32,10 @@ export const formSchemaInput = z
       title: z.string().max(200).optional(),
       description: z.string().max(4000).optional(),
       showHeader: z.boolean().optional(),
-      banner: pageBannerInput.optional(),
       header: z.object({
         title: z.string().max(200).optional(),
         description: z.string().max(4000).optional(),
         showDescription: z.boolean().optional(),
-        banner: pageBannerInput.optional(),
       }).optional(),
     }).passthrough()).max(50).optional(),
     fields: z.array(fieldSchema).max(300),

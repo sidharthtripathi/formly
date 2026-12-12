@@ -1,5 +1,6 @@
 "use client";
 
+import type { ReactNode } from "react";
 import { useState } from "react";
 import Link from "next/link";
 import { useForms } from "@/hooks/useForms";
@@ -21,7 +22,6 @@ import {
   MoreHorizontal,
   Pencil,
   Eye,
-  BarChart2,
   Copy,
   Save,
   Trash2,
@@ -52,6 +52,9 @@ export function Sidebar() {
   const { data: user } = useUser();
   const deleteForm = useDeleteForm();
   const [isOpen, setIsOpen] = useState(false);
+
+  const publishedForms = forms?.filter((form) => form.status !== "draft") ?? [];
+  const draftForms = forms?.filter((form) => form.status === "draft") ?? [];
 
   return (
     <>
@@ -106,57 +109,33 @@ export function Sidebar() {
               </div>
 
             {/* Forms List */}
-            <div className="flex-1 overflow-auto">
-                <div className="p-2">
-                  <h3 className="px-3 py-2 text-xs font-medium text-muted-foreground uppercase tracking-wider flex items-center gap-2">
-                    <LayoutDashboard className="w-3 h-3" />
-                    My Forms
-                  </h3>
-
-                {isLoading && (
-                  <div className="space-y-2 p-3">
-                    {[1, 2, 3].map((i) => (
-                      <div key={i} className="h-14 bg-muted rounded-lg animate-pulse" />
-                    ))}
-                  </div>
-                )}
-
-                {forms?.length === 0 && !isLoading && (
-                  <motion.div
-                    initial={{ opacity: 0, y: 10 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    className="text-center py-8 text-muted-foreground text-sm"
-                  >
-                    <FileText className="w-8 h-8 mx-auto mb-2 opacity-50" />
-                    <p>No forms yet</p>
+            <div className="flex-1 overflow-auto space-y-2 p-2">
+              <SidebarFormSection
+                title="My Forms"
+                icon={<LayoutDashboard className="w-3 h-3" />}
+                forms={publishedForms}
+                isLoading={isLoading}
+                emptyLabel="No published forms yet"
+                onDelete={(id) => deleteForm.mutate(id)}
+              />
+              <SidebarFormSection
+                title="Drafts"
+                icon={<FileText className="w-3 h-3" />}
+                forms={draftForms}
+                isLoading={isLoading}
+                emptyLabel="No drafts yet"
+                emptyAction={
+                  forms?.length === 0 ? (
                     <Link
                       href="/builder/new"
                       className="text-primary hover:underline mt-2 inline-block"
                     >
                       Create your first form
                     </Link>
-                  </motion.div>
-                )}
-
-                <motion.div
-                  className="space-y-1"
-                  initial={false}
-                >
-                  {forms?.map((form, index) => (
-                    <motion.div
-                      key={form.id}
-                      initial={{ opacity: 0, x: -20 }}
-                      animate={{ opacity: 1, x: 0 }}
-                      transition={{ delay: index * 0.05 }}
-                    >
-                      <FormListItem
-                        form={form}
-                        onDelete={() => deleteForm.mutate(form.id)}
-                      />
-                    </motion.div>
-                  ))}
-                </motion.div>
-              </div>
+                  ) : undefined
+                }
+                onDelete={(id) => deleteForm.mutate(id)}
+              />
             </div>
 
             {/* User Section */}
@@ -238,6 +217,68 @@ export function Sidebar() {
   );
 }
 
+function SidebarFormSection({
+  title,
+  icon,
+  forms,
+  isLoading,
+  emptyLabel,
+  emptyAction,
+  onDelete,
+}: {
+  title: string;
+  icon: ReactNode;
+  forms: FormListItem[];
+  isLoading: boolean;
+  emptyLabel: string;
+  emptyAction?: ReactNode;
+  onDelete: (id: string) => void;
+}) {
+  return (
+    <div>
+      <h3 className="px-3 py-2 text-xs font-medium text-muted-foreground uppercase tracking-wider flex items-center gap-2">
+        {icon}
+        {title}
+      </h3>
+
+      {isLoading && (
+        <div className="space-y-2 p-3">
+          {[1, 2].map((i) => (
+            <div key={i} className="h-14 bg-muted rounded-lg animate-pulse" />
+          ))}
+        </div>
+      )}
+
+      {!isLoading && forms.length === 0 && (
+        <motion.div
+          initial={{ opacity: 0, y: 10 }}
+          animate={{ opacity: 1, y: 0 }}
+          className="text-center py-4 text-muted-foreground text-sm"
+        >
+          <p>{emptyLabel}</p>
+          {emptyAction}
+        </motion.div>
+      )}
+
+      <motion.div className="space-y-1" initial={false}>
+        {forms.map((form, index) => (
+          <motion.div
+            key={form.id}
+            initial={{ opacity: 0, x: -20 }}
+            animate={{ opacity: 1, x: 0 }}
+            transition={{ delay: index * 0.05 }}
+          >
+            <FormListItem
+              form={form}
+              onDelete={() => onDelete(form.id)}
+            />
+          </motion.div>
+        ))}
+      </motion.div>
+    </div>
+  );
+}
+
 function FormListItem({
   form,
   onDelete,
@@ -313,18 +354,14 @@ function FormListItem({
               Edit Form
             </Link>
           </DropdownMenuItem>
-          <DropdownMenuItem asChild>
-            <Link href={`/forms/${form.id}/responses`} className="flex items-center gap-2">
-              <Eye className="w-4 h-4" />
-              View Responses
-            </Link>
-          </DropdownMenuItem>
-          <DropdownMenuItem asChild>
-            <Link href={`/forms/${form.id}/analytics`} className="flex items-center gap-2">
-              <BarChart2 className="w-4 h-4" />
-              AI Analysis
-            </Link>
-          </DropdownMenuItem>
+          {form.status !== "draft" && (
+            <DropdownMenuItem asChild>
+              <Link href={`/forms/${form.id}/responses`} className="flex items-center gap-2">
+                <Eye className="w-4 h-4" />
+                View Responses
+              </Link>
+            </DropdownMenuItem>
+          )}
 
           {form.publicSlug && (
             <DropdownMenuItem
