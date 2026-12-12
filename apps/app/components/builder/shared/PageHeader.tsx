@@ -15,8 +15,10 @@ export function PageHeader({ page, formId, onChange }: {
   onChange?: (patch: Partial<PageHeading>) => void;
 }) {
   if (!page) return null;
-  const { title, description, showDescription, banner } = getPageHeading(page);
-  if (!onChange && !title?.trim() && !(showDescription && description?.trim()) && !banner) return null;
+  const { title, description, banner } = getPageHeading(page);
+  const hasTitle = Boolean(title?.trim());
+  const hasDescription = Boolean(description?.trim());
+  if (!onChange && !hasTitle && !banner) return null;
 
   return (
     <header className="space-y-2">
@@ -26,18 +28,11 @@ export function PageHeader({ page, formId, onChange }: {
       {onChange ? (
         <InlineText aria-label="Page title" placeholder="Page title" className={titleClass} maxLength={200}
           value={title ?? ""} onChange={(event) => onChange({ title: event.target.value })} />
-      ) : title?.trim() && <h2 className={titleClass}>{title}</h2>}
-      {showDescription && (onChange ? (
+      ) : hasTitle && <h2 className={titleClass}>{title}</h2>}
+      {hasTitle && (onChange ? (
         <InlineText aria-label="Page description" placeholder="Page description" className={descriptionClass} maxLength={4000}
           value={description ?? ""} onChange={(event) => onChange({ description: event.target.value })} />
-      ) : description?.trim() && <p className={descriptionClass}>{description}</p>)}
-      {onChange && (
-        <label className="flex w-fit items-center gap-2 text-sm text-muted-foreground">
-          <input type="checkbox" checked={Boolean(showDescription)}
-            onChange={(event) => onChange({ showDescription: event.target.checked })} />
-          Show page description
-        </label>
-      )}
+      ) : hasDescription && <p className={descriptionClass}>{description}</p>)}
     </header>
   );
 }

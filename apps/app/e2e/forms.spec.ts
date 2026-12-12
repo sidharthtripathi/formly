@@ -510,20 +510,19 @@ test("edits page headings inline and keeps questions on their pages when dragged
   await expect(page.getByRole("button", { name: /Rename Page/ })).toHaveCount(0);
   await expect(page.getByRole("button", { name: /Page \d+ settings/ })).toHaveCount(0);
   const canvas = page.getByRole("region", { name: "Form canvas" });
-  const toggle = canvas.getByRole("checkbox", { name: "Show page description" });
-  await expect(toggle).not.toBeChecked();
+  await expect(canvas.getByRole("checkbox", { name: "Show page description" })).toHaveCount(0);
   await expect(canvas.getByLabel("Page description", { exact: true })).toHaveCount(0);
   await expect(canvas.getByLabel("Page title", { exact: true })).toHaveAttribute("placeholder", "Page title");
   await expect(canvas.getByLabel("Banner image")).toHaveCount(1);
-  await toggle.check();
   await canvas.getByLabel("Page title", { exact: true }).fill("Contact details");
+  await expect(canvas.getByLabel("Page description", { exact: true })).toHaveAttribute("placeholder", "Page description");
   await canvas.getByLabel("Page description", { exact: true }).fill("Tell us how we can reach you.");
   const banner = Buffer.from("R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7", "base64");
   await canvas.getByLabel("Banner image").setInputFiles({ name: "banner.gif", mimeType: "image/gif", buffer: banner });
   await expect(canvas.getByRole("img", { name: "banner.gif" })).toBeVisible();
-  await toggle.uncheck();
+  await canvas.getByLabel("Page title", { exact: true }).fill("");
   await expect(canvas.getByLabel("Page description", { exact: true })).toHaveCount(0);
-  await toggle.check();
+  await canvas.getByLabel("Page title", { exact: true }).fill("Contact details");
   await expect(canvas.getByLabel("Page description", { exact: true })).toHaveValue("Tell us how we can reach you.");
 
   const source = await page.getByRole("button", { name: "Reorder Page 2" }).boundingBox();
@@ -540,10 +539,12 @@ test("edits page headings inline and keeps questions on their pages when dragged
   await page.getByRole("button", { name: "Preview", exact: true }).click();
   const preview = page.getByRole("dialog");
   await expect(preview.getByRole("heading", { name: "Contact details" })).toBeVisible();
+  await expect(preview.getByText("Tell us how we can reach you.")).toBeVisible();
   await expect(preview.getByRole("img", { name: "banner.gif" })).toBeVisible();
   await preview.getByRole("button", { name: "Next", exact: true }).click();
   await expect(preview.getByRole("heading", { name: "Contact details" })).toHaveCount(0);
   await expect(preview.getByText("Page title", { exact: true })).toHaveCount(0);
+  await expect(preview.getByText("Page description", { exact: true })).toHaveCount(0);
   await expect(preview.getByText("Banner image", { exact: true })).toHaveCount(0);
   await expect(preview.getByRole("textbox", { name: "Original first question" })).toBeVisible();
   await preview.getByRole("button", { name: "Close", exact: true }).click();
